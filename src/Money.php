@@ -127,6 +127,25 @@ final class Money
         return (int)$milli;
     }
 
+    /** Parse a percentage such as 10, 10.5 or Persian ۱۰٫۵ into basis points. */
+    public static function parseTaxRateBp(string $value): int
+    {
+        $value = str_replace('٫', '.', trim(self::normalizeDigits($value)));
+        if (!preg_match('/^(\\d{1,3})(?:\\.(\\d{1,2}))?$/', $value, $m)) {
+            throw new InvoiceValidationException('نرخ مالیات نامعتبر است.');
+        }
+
+        $whole = (int)$m[1];
+        $fraction = (int)str_pad($m[2] ?? '', 2, '0');
+        $basisPoints = ($whole * 100) + $fraction;
+
+        if ($basisPoints > 10000) {
+            throw new InvoiceValidationException('نرخ مالیات نمی‌تواند بیشتر از ۱۰۰ درصد باشد.');
+        }
+
+        return $basisPoints;
+    }
+
     public static function parseAmount(mixed $value, string $label = 'مبلغ'): int
     {
         if (is_int($value)) $s = (string)$value;

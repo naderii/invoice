@@ -28,6 +28,28 @@ try {
         throw "Robocopy failed with exit code $LASTEXITCODE"
     }
 
+    # Never ship machine-specific credentials or private key material.
+    $SensitivePaths = @(
+        "config\\config.local.php",
+        "config\\config.php",
+        "config\\secrets.php",
+        ".env"
+    )
+
+    foreach ($RelativePath in $SensitivePaths) {
+        $SensitiveFile = Join-Path $Stage $RelativePath
+        if (Test-Path $SensitiveFile -PathType Leaf) {
+            Remove-Item $SensitiveFile -Force
+        }
+    }
+
+    Get-ChildItem -Path $Stage -Recurse -File -Force |
+        Where-Object {
+            $_.Name -match '\\.(key|pem|p12|pfx|crt|cer)$' -or
+            ($_.Name -like '.env.*' -and $_.Name -ne '.env.example')
+        } |
+        Remove-Item -Force
+
     Write-Host "[2/4] Checking important files..." -ForegroundColor Yellow
 
     $Required = @(
@@ -71,6 +93,22 @@ try {
 
         if (-not ($Entries.FullName -contains ".user.ini")) {
             throw ".user.ini is missing from ZIP!"
+        }
+
+        $ForbiddenEntries = @(
+            "config/config.local.php",
+            "config/config.php",
+            "config/secrets.php",
+            ".env"
+        )
+        foreach ($Forbidden in $ForbiddenEntries) {
+            if ($Entries.FullName -contains $Forbidden) {
+                throw "Sensitive file found in ZIP: $Forbidden"
+            }
+        }
+
+        if ($Entries.FullName | Where-Object { $_ -match '\\.(key|pem|p12|pfx|crt|cer)$' }) {
+            throw "Private key or certificate material found in ZIP!"
         }
 
         Write-Host "`nZIP CONTENTS: $($Entries.Count) files" -ForegroundColor Green

@@ -29,6 +29,15 @@ final class InvoiceService
         return $method;
     }
 
+    private function validateReason(string $reason, string $label = 'دلیل'): string
+    {
+        $reason = trim($reason);
+        if (strlen($reason) > 500) {
+            throw new InvoiceValidationException($label . ' نمی‌تواند بیشتر از ۵۰۰ نویسه باشد.');
+        }
+        return $reason;
+    }
+
     private function validateIdempotencyKey(?string $key): string
     {
         if ($key === null || strlen($key) < 8 || strlen($key) > 80 || !preg_match('/^[A-Za-z0-9._:-]+$/', $key)) {
@@ -347,7 +356,8 @@ final class InvoiceService
      */
     public function cancel(int $id, string $reason, array $settlements = []): void
     {
-        if (trim($reason)==='') throw new InvoiceValidationException('دلیل ابطال الزامی است.');
+        $reason = $this->validateReason($reason, 'دلیل ابطال');
+        if ($reason === '') throw new InvoiceValidationException('دلیل ابطال الزامی است.');
         $this->tx(function () use ($id,$reason,$settlements) {
             $inv=$this->lockInvoice($id);
             if ($inv['state']!=='issued') throw new InvoiceValidationException('فقط فاکتور صادرشده قابل ابطال است.');
@@ -406,6 +416,7 @@ final class InvoiceService
         $amount=Money::parseAmount($amount,'مبلغ بازپرداخت');
         $idempotencyKey=$this->validateIdempotencyKey($idempotencyKey);
         $method=$this->normalizeMethod($method);
+        $reason=$this->validateReason($reason, 'شرح بازپرداخت');
         if ($amount<=0) throw new InvoiceValidationException('مبلغ بازپرداخت باید بیشتر از صفر باشد.');
         $this->tx(function () use ($customerId,$amount,$method,$reason,$idempotencyKey) {
             $this->lockCustomer($customerId);
@@ -434,6 +445,7 @@ final class InvoiceService
         $amount=Money::parseAmount($amount,'مبلغ برگشت پرداخت');
         $idempotencyKey=$this->validateIdempotencyKey($idempotencyKey);
         $method=$this->normalizeMethod($method);
+        $reason=$this->validateReason($reason, 'شرح برگشت پرداخت');
         if ($amount<=0) throw new InvoiceValidationException('مبلغ برگشت باید بیشتر از صفر باشد.');
         $this->tx(function () use ($paymentId,$amount,$method,$reason,$idempotencyKey) {
             // Preserve the global lock order used by pay/cancel: invoice -> customer -> payment.

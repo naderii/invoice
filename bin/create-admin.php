@@ -1,7 +1,14 @@
 <?php
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit("CLI only\n"); }
-$cfg=require __DIR__.'/../config/config.php';
+$privateDir = dirname(__DIR__);
+require_once $privateDir . '/config/load.php';
+try {
+    $cfg = invoice_load_config($privateDir);
+} catch (Throwable $e) {
+    fwrite(STDERR, "Configuration error: " . $e->getMessage() . "\\n");
+    exit(1);
+}
 $dsn=getenv('DB_DSN') ?: "mysql:host={$cfg['db_host']};dbname={$cfg['db_name']};charset=utf8mb4";
 $db=new PDO($dsn,$cfg['db_user'],$cfg['db_pass'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $count=(int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn();

@@ -8,14 +8,16 @@ declare(strict_types=1);
 */
 
 $privateDir = getenv('INVOICE_APP_PRIVATE') ?: dirname(__DIR__);
-$cfgFile = $privateDir . '/config/config.php';
+require_once $privateDir . '/config/load.php';
 
-if (!is_file($cfgFile)) {
+try {
+    $cfg = invoice_load_config($privateDir);
+    $GLOBALS['invoice_app_config'] = $cfg;
+} catch (Throwable $e) {
+    error_log('Invoice configuration error: ' . $e->getMessage());
     http_response_code(500);
-    exit('Application configuration is missing.');
+    exit('Application configuration is missing or invalid.');
 }
-
-$cfg = require $cfgFile;
 
 date_default_timezone_set($cfg['timezone'] ?? 'Asia/Tehran');
 
@@ -89,9 +91,14 @@ function app_private_dir(): string
 
 function app_config(): array
 {
-    static $c;
+    if (isset($GLOBALS['invoice_app_config']) && is_array($GLOBALS['invoice_app_config'])) {
+        return $GLOBALS['invoice_app_config'];
+    }
 
-    return $c ??= require app_private_dir() . '/config/config.php';
+    require_once app_private_dir() . '/config/load.php';
+    $GLOBALS['invoice_app_config'] = invoice_load_config(app_private_dir());
+
+    return $GLOBALS['invoice_app_config'];
 }
 
 

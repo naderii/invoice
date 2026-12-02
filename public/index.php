@@ -10,7 +10,13 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 
 function respond(array $data,int $status=200): never { http_response_code($status); echo json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE); exit; }
-$cfg=require $privateDir.'/config/config.php';
+require_once $privateDir . '/config/load.php';
+try {
+    $cfg = invoice_load_config($privateDir);
+} catch (Throwable $e) {
+    error_log('Invoice API configuration error: ' . $e->getMessage());
+    respond(['error' => 'configuration_error'], 500);
+}
 date_default_timezone_set($cfg['timezone']??'Asia/Tehran');
 $token=getenv('ADMIN_TOKEN') ?: (string)($cfg['api_token'] ?? '');
 if ($token === 'SET_A_RANDOM_64_HEX_TOKEN') $token = '';
@@ -22,9 +28,11 @@ $path=trim((string)(parse_url($_SERVER['REQUEST_URI']??'/',PHP_URL_PATH)??''),'/
 $endpoint=(string)($_GET['r']??basename($path));
 $httpMethod=$_SERVER['REQUEST_METHOD']??'GET';
 $readOnlyEndpoints=['status','invoice','customer-credit'];
+$writeEndpoints=['calculate','issue','convert-proforma','pay','apply-credit','replace-credit-with-payment','cancel','refund-credit','reverse-payment'];
 if (in_array($endpoint,$readOnlyEndpoints,true) && $httpMethod!=='GET') respond(['error'=>'method_not_allowed'],405);
 if ($endpoint==='customers' && !in_array($httpMethod,['GET','POST'],true)) respond(['error'=>'method_not_allowed'],405);
 if ($endpoint==='invoices' && !in_array($httpMethod,['GET','POST'],true)) respond(['error'=>'method_not_allowed'],405);
+if (in_array($endpoint,$writeEndpoints,true) && $httpMethod!=='POST') respond(['error'=>'method_not_allowed'],405);
 if (!in_array($endpoint,array_merge($readOnlyEndpoints,['customers','invoices','calculate','issue','convert-proforma','pay','apply-credit','replace-credit-with-payment','cancel','refund-credit','reverse-payment']),true)) respond(['error'=>'not_found'],404);
 $raw=file_get_contents('php://input', false, null, 0, 1_048_577) ?: '{}';
 if (strlen($raw)>1_048_576) respond(['error'=>'request_too_large'],413);
@@ -43,8 +51,10 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES=>false,
     ]);
-    $actorId=(int)($db->query("SELECT id FROM users WHERE role='admin' AND is_active=1 ORDER BY id LIMIT 1")->fetchColumn() ?: 0);
-    $service=new InvoiceService($db,$actorId>0?$actorId:null,$cfg['seller']??[]);
+    // API bearer tokens are not tied to a specific user; do not falsely attribute
+    // API actions to an arbitrary first administrator in the audit log.
+    $actorId = null;
+    $service=new InvoiceService($db,$actorId,$cfg['seller']??[]);
     $id=static fn(): int => filter_var($input['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) ?: throw new InvoiceValidationException('شناسه نامعتبر است.');
     $amount=static fn(string $key): int => Money::parseAmount($input[$key]??null,'مبلغ');
 

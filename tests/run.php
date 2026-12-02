@@ -133,6 +133,11 @@ throws('too large money rejected', fn() => Money::parseAmount('9000000000000001'
 
 check('Persian quantity digits', Money::parseQuantityMilli('۱٫۵') === 1500 ? true : false, true);
 check('Persian amount digits', Money::parseAmount('۱۲۳۴۵') , 12345);
+check('Persian tax rate digits', Money::parseTaxRateBp('۱۰٫۵'), 1050);
+check('tax rate integer percent', Money::parseTaxRateBp('10'), 1000);
+check('tax rate max 100 percent', Money::parseTaxRateBp('100.00'), 10000);
+throws('tax rate above 100 percent', fn() => Money::parseTaxRateBp('100.01'));
+throws('invalid tax rate precision', fn() => Money::parseTaxRateBp('10.555'));
 
 // ------------------------------------------------------------------
 // Payment status
