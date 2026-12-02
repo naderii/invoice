@@ -47,3 +47,30 @@
 - نمایش مشخصات مشتری از Snapshot ذخیره‌شده در زمان ایجاد سند؛ تغییر بعدی اطلاعات مشتری نباید اسناد قبلی را تغییر دهد.
 - اعتبارسنجی طول شرح ابطال، بازپرداخت و برگشت پرداخت.
 - افزایش تست‌های محاسباتی از ۶۱ به ۶۶ مورد.
+
+
+## 1.2.0 - قالب حرفه‌ای فاکتور و پروفایل فروشنده
+
+- افزودن جدول `company_profile` برای نگهداری اطلاعات رسمی فروشنده.
+- افزودن صفحه تنظیمات فروشنده با مشخصات ثبتی، تماس، نشانی، اطلاعات بانکی و پیام پایانی.
+- افزودن بارگذاری امن لوگو با محدودیت نوع، حجم و ابعاد تصویر.
+- افزودن سربرگ چاپی شامل لوگو و اطلاعات فروشنده، بخش خریدار و مشخصات سند، پاصفحه، اطلاعات واریز و محل امضا.
+- ذخیره Snapshot اطلاعات فروشنده در زمان ایجاد پیش‌نویس برای حفظ سوابق اسناد.
+- جلوگیری از قرارگیری فایل‌های لوگوی runtime در Git و بسته استقرار.
+
+## [1.3.0] - 2026-12-02
+
+### Added
+- Draft editing screen with editable invoice/proforma line items, quantities, unit prices, line discounts, tax flags/rates, global discount, extra cost and notes.
+- Draft deletion from the document detail page, with explicit browser confirmation.
+- Edit and delete operations are restricted by the service layer to documents whose state is `draft`.
+- Improved A4 print stylesheet for browser printing and Save as PDF, including print-safe table sizing, borders, spacing and background handling.
+
+### Safety
+- Issued and cancelled documents are not editable or deletable from the UI; issued documents must use the cancellation workflow instead of destructive deletion.
+- Customer and document type are intentionally fixed during draft editing to avoid accidental reassignment of an existing document.
+
+### Validation
+- PHP syntax check passed for `public/app.php` and `src/InvoiceService.php`.
+- Existing calculation/core test suite: 66 passed, 0 failed.
+- Database integration tests against the live cPanel database have not been run.

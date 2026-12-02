@@ -98,3 +98,8 @@ desktop.ini
 /coverage/
 .phpunit.cache/
 .phpunit.result.cache
+
+# Runtime uploaded company branding (never commit customer/company logos)
+/uploads/company/*
+!/uploads/company/.htaccess
+!/uploads/company/index.html

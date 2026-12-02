@@ -1,4 +1,4 @@
--- Invoice Core v1.0 schema. MySQL 8 / MariaDB 10.5+, InnoDB, utf8mb4.
+-- Invoice Core v1.2.0 schema. MySQL 8 / MariaDB 10.5+, InnoDB, utf8mb4.
 SET NAMES utf8mb4;
 
 CREATE TABLE customers (
@@ -14,6 +14,29 @@ CREATE TABLE customers (
     updated_at DATETIME NULL,
     INDEX idx_customers_mobile (mobile),
     INDEX idx_customers_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE company_profile (
+    id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+    company_name VARCHAR(190) NOT NULL DEFAULT '',
+    brand_name VARCHAR(190) NULL,
+    national_id VARCHAR(20) NULL,
+    economic_code VARCHAR(30) NULL,
+    registration_number VARCHAR(40) NULL,
+    tax_id VARCHAR(40) NULL,
+    phone VARCHAR(30) NULL,
+    mobile VARCHAR(30) NULL,
+    email VARCHAR(190) NULL,
+    website VARCHAR(190) NULL,
+    postal_code VARCHAR(20) NULL,
+    address TEXT NULL,
+    bank_name VARCHAR(100) NULL,
+    iban VARCHAR(34) NULL,
+    account_number VARCHAR(40) NULL,
+    footer_message VARCHAR(1000) NULL,
+    logo_path VARCHAR(255) NULL,
+    updated_at DATETIME NULL,
+    CONSTRAINT chk_company_profile_singleton CHECK (id = 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE invoice_sequences (

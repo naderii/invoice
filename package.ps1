@@ -34,6 +34,13 @@ try {
         }
     }
 
+    $CompanyUploads = Join-Path $Stage 'uploads/company'
+    if (Test-Path -LiteralPath $CompanyUploads -PathType Container) {
+        Get-ChildItem -LiteralPath $CompanyUploads -File -Force |
+            Where-Object { $_.Name -notin @('.htaccess', 'index.html') } |
+            Remove-Item -Force
+    }
+
     Get-ChildItem -LiteralPath (Join-Path $Stage 'config') -File -Force -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -like '*.tmp*' -or $_.Name -eq '.installed' } |
         Remove-Item -Force
@@ -51,7 +58,7 @@ try {
         '.htaccess', '.user.ini', 'README.md',
         'config/load.php', 'config/config.local.php.example',
         'public/bootstrap.php', 'public/index.php', 'public/login.php', 'public/app.php',
-        'src/InvoiceService.php', 'sql/schema.sql', 'bin/create-admin.php'
+        'src/InvoiceService.php', 'sql/schema.sql', 'bin/create-admin.php', 'uploads/company/.htaccess', 'uploads/company/index.html'
     )
     foreach ($Item in $Required) {
         if (-not (Test-Path -LiteralPath (Join-Path $Stage $Item))) {
@@ -72,7 +79,7 @@ try {
     $Archive = [System.IO.Compression.ZipFile]::OpenRead($ZipFile)
     try {
         $Entries = @($Archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
-        foreach ($RequiredFile in @('.htaccess', '.user.ini', '.gitignore', 'install.php', 'install.token.example', 'DEPLOYMENT-CPANEL.md', 'sql/schema.sql', 'config/config.local.php.example')) {
+        foreach ($RequiredFile in @('.htaccess', '.user.ini', '.gitignore', 'install.php', 'install.token.example', 'DEPLOYMENT-CPANEL.md', 'sql/schema.sql', 'config/config.local.php.example', 'uploads/company/.htaccess', 'uploads/company/index.html')) {
             if ($Entries -notcontains $RequiredFile) { throw "ZIP verification failed: $RequiredFile is missing" }
         }
         $Forbidden = @('config/config.local.php', 'config/config.php', 'config/secrets.php', '.env', 'install.token', 'config/.installed')

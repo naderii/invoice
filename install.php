@@ -246,6 +246,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $pdo->exec($statement);
         }
 
+        $profile = $pdo->prepare("INSERT INTO company_profile (id, company_name, updated_at) VALUES (1, ?, NOW()) ON DUPLICATE KEY UPDATE company_name = IF(company_name = '', VALUES(company_name), company_name)");
+        $profile->execute([$sellerName]);
+
         $usersCount = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
         if ($usersCount === 0) {
             $insert = $pdo->prepare("INSERT INTO users (username,password_hash,role,is_active,created_at) VALUES (?,?,'admin',1,NOW())");
