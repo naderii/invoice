@@ -1,38 +1,50 @@
-
-# ==========================================
-# Secrets & Environment Configuration
-# ==========================================
+# -----------------------------------------------------------------------------
+# Secrets / local configuration (NEVER commit these)
+# -----------------------------------------------------------------------------
 .env
 .env.*
 !.env.example
-
 config/config.php
+config/config.local.php
+config/.installed
+config/*.tmp-*
+config/*.tmp
+install.token
+install.token.*.tmp
 config/secrets.php
 config/*.local.php
+*.local.php
+*.local.json
 
+# Certificates, private keys and credentials
 *.key
 *.pem
 *.p12
 *.pfx
 *.crt
 *.cer
+*.der
+*.jks
+*.keystore
+id_rsa
+id_ed25519
 
-# ==========================================
+# -----------------------------------------------------------------------------
 # Dependencies
-# ==========================================
+# -----------------------------------------------------------------------------
 /vendor/
 /node_modules/
 
-# ==========================================
-# Runtime & Temporary Files
-# ==========================================
+# -----------------------------------------------------------------------------
+# Runtime data, logs and temporary files
+# -----------------------------------------------------------------------------
 /storage/
+/storage/**
 /tmp/
 /temp/
 /cache/
 /runtime/
 /logs/
-
 *.log
 *.tmp
 *.temp
@@ -42,10 +54,19 @@ config/*.local.php
 *.old
 *.orig
 *~
+error_log
+access_log
 
-# ==========================================
-# Database & Backups
-# ==========================================
+# -----------------------------------------------------------------------------
+# Database exports / backups (keep schema and migrations tracked)
+# -----------------------------------------------------------------------------
+*.sql
+!sql/
+!sql/*.sql
+!database/
+!database/**/*.sql
+!migrations/
+!migrations/**/*.sql
 *.sql.gz
 *.dump
 *.sqlite
@@ -55,44 +76,25 @@ config/*.local.php
 /database-backups/
 /backups/
 
-# Keep database structure and migrations
-!/sql/
-!/database/
-!/migrations/
-
-# ==========================================
-# IDE & OS
-# ==========================================
+# -----------------------------------------------------------------------------
+# IDE / OS
+# -----------------------------------------------------------------------------
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# ==========================================
-# Deployment & Server Files
-# ==========================================
-.htpasswd
-.user.ini
-php.ini
-error_log
-access_log
-
-# ==========================================
-# Archives & Build Outputs
-# ==========================================
+# -----------------------------------------------------------------------------
+# Git internals and generated packages
+# -----------------------------------------------------------------------------
 *.zip
 *.tar
 *.tar.gz
 *.7z
 *.rar
-
 /dist/
 /build/
-
-# ==========================================
-# Test & Coverage
-# ==========================================
 /coverage/
 .phpunit.cache/
 .phpunit.result.cache

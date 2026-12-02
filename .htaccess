@@ -8,6 +8,9 @@ Options -Indexes
 <FilesMatch "(^\.env|\.sql$|\.md$|\.log$|\.zip$|composer\.(json|lock)$)">
     Require all denied
 </FilesMatch>
+<FilesMatch "^(install\.token|install\.token\.example)$">
+    Require all denied
+</FilesMatch>
 <FilesMatch "^\.">
     Require all denied
 </FilesMatch>

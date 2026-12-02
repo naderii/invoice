@@ -7,7 +7,7 @@ return [
     'db_name' => 'YOUR_CPANEL_DATABASE',
     'db_user' => 'YOUR_CPANEL_DB_USER',
     'db_pass' => 'YOUR_LONG_DATABASE_PASSWORD',
-    'api_token' => 'PASTE_64_HEX_CHAR_RANDOM_TOKEN_HERE',
+    'api_token' => '', // Leave empty to keep API disabled; otherwise use 64 hex chars from random_bytes(32).
     'seller' => [
         'name' => 'نام فروشنده',
         'national_id' => '',

@@ -6,6 +6,13 @@ namespace Invoice;
 /** Deterministic invoice calculation engine. All money values are whole Toman. */
 final class InvoiceCalculator
 {
+    private static function textLength(string $value): int
+    {
+        if (function_exists('mb_strlen')) return mb_strlen($value, 'UTF-8');
+        $count = preg_match_all('/./us', $value, $matches);
+        return $count === false ? strlen($value) : $count;
+    }
+
     public function calculate(array $lines, int $globalDiscount = 0, int $extraCost = 0): array
     {
         if ($lines === []) throw new InvoiceValidationException('فاکتور باید حداقل یک ردیف داشته باشد.');
@@ -28,7 +35,7 @@ final class InvoiceCalculator
             if ($discount > $gross) throw new InvoiceValidationException('تخفیف ردیف نمی‌تواند بیشتر از مبلغ ناخالص باشد.');
             $net = $gross - $discount;
             $description = trim((string)($line['description'] ?? ''));
-            if (strlen($description) > 500) throw new InvoiceValidationException('عنوان ردیف از ۵۰۰ نویسه بیشتر است.');
+            if (self::textLength($description) > 500) throw new InvoiceValidationException('عنوان ردیف از ۵۰۰ نویسه بیشتر است.');
             $sumNet = Money::bcadd($sumNet, (string)$net);
             Money::assertAmount($sumNet, 'جمع مبالغ خالص');
 

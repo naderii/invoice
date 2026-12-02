@@ -1,6 +1,18 @@
 <?php
 declare(strict_types=1);
 
+/** Count UTF-8 characters rather than bytes; safe fallback when mbstring is unavailable. */
+if (!function_exists('invoice_text_length')) {
+    function invoice_text_length(string $value): int
+    {
+        if (function_exists('mb_strlen')) {
+            return mb_strlen($value, 'UTF-8');
+        }
+        $count = preg_match_all('/./us', $value, $matches);
+        return $count === false ? strlen($value) : $count;
+    }
+}
+
 /**
  * Loads private application configuration.
  * Priority: INVOICE_APP_CONFIG, config.local.php, legacy config.php.

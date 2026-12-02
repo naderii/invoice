@@ -1,78 +1,67 @@
+$ErrorActionPreference = 'Stop'
 
-$ErrorActionPreference = "Stop"
-
-# Project directory
 $Source = $PSScriptRoot
-$ProjectName = "invoice"
+$ProjectName = 'invoice'
+$Timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$ZipFile = Join-Path (Split-Path $Source -Parent) "$ProjectName-cpanel-$Timestamp.zip"
+$Stage = Join-Path $env:TEMP "$ProjectName-cpanel-$Timestamp"
 
-# Output ZIP outside project
-$Timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$ZipFile = Join-Path (Split-Path $Source -Parent) "$ProjectName-deploy-$Timestamp.zip"
-
-# Temporary staging directory
-$Stage = Join-Path $env:TEMP "$ProjectName-deploy-$Timestamp"
-
-Write-Host "`n========== INVOICE DEPLOY PACKAGE ==========" -ForegroundColor Cyan
+Write-Host "`n========== INVOICE CPANEL PACKAGE ==========" -ForegroundColor Cyan
 
 try {
     New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 
-    Write-Host "[1/4] Copying deployment files..." -ForegroundColor Yellow
-
-    robocopy $Source $Stage /E `
-        /XD .git tests docs `
-        /XF .gitignore README.md CHANGELOG.md `
-        /R:2 /W:1 /NFL /NDL /NJH /NJS
-
-    if ($LASTEXITCODE -ge 8) {
-        throw "Robocopy failed with exit code $LASTEXITCODE"
+    Write-Host '[1/4] Copying application files...' -ForegroundColor Yellow
+    & robocopy $Source $Stage /E /XD .git tests docs vendor node_modules .idea .vscode /XF package.ps1 '*.zip' '*.log' '*.bak' /R:2 /W:1 /NFL /NDL /NJH /NJS
+    $RobocopyExit = $LASTEXITCODE
+    if ($RobocopyExit -ge 8) {
+        throw "Robocopy failed with exit code $RobocopyExit"
     }
 
-    # Never ship machine-specific credentials or private key material.
-    $SensitivePaths = @(
-        "config\\config.local.php",
-        "config\\config.php",
-        "config\\secrets.php",
-        ".env"
+    Write-Host '[2/4] Removing local secrets and private material...' -ForegroundColor Yellow
+    $SensitiveRelativePaths = @(
+        'config/config.local.php',
+        'config/config.php',
+        'config/secrets.php',
+        '.env',
+        'install.token',
+        'config/.installed'
     )
-
-    foreach ($RelativePath in $SensitivePaths) {
-        $SensitiveFile = Join-Path $Stage $RelativePath
-        if (Test-Path $SensitiveFile -PathType Leaf) {
-            Remove-Item $SensitiveFile -Force
+    foreach ($RelativePath in $SensitiveRelativePaths) {
+        $Path = Join-Path $Stage $RelativePath
+        if (Test-Path -LiteralPath $Path -PathType Leaf) {
+            Remove-Item -LiteralPath $Path -Force
         }
     }
 
-    Get-ChildItem -Path $Stage -Recurse -File -Force |
+    Get-ChildItem -LiteralPath (Join-Path $Stage 'config') -File -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -like '*.tmp*' -or $_.Name -eq '.installed' } |
+        Remove-Item -Force
+
+    Get-ChildItem -LiteralPath $Stage -Recurse -File -Force |
         Where-Object {
-            $_.Name -match '\\.(key|pem|p12|pfx|crt|cer)$' -or
+            $_.Name -match '\.(key|pem|p12|pfx|crt|cer|der|jks|keystore)$' -or
             ($_.Name -like '.env.*' -and $_.Name -ne '.env.example')
         } |
         Remove-Item -Force
 
-    Write-Host "[2/4] Checking important files..." -ForegroundColor Yellow
-
+    Write-Host '[3/4] Checking required deployment files...' -ForegroundColor Yellow
     $Required = @(
-        "index.php",
-        ".htaccess",
-        ".user.ini",
-        "app.php",
-        "config",
-        "public",
-        "src",
-        "sql"
+        'index.php', 'login.php', 'logout.php', 'app.php', 'install.php', 'install.token.example', 'DEPLOYMENT-CPANEL.md', '.gitignore',
+        '.htaccess', '.user.ini', 'README.md',
+        'config/load.php', 'config/config.local.php.example',
+        'public/bootstrap.php', 'public/index.php', 'public/login.php', 'public/app.php',
+        'src/InvoiceService.php', 'sql/schema.sql', 'bin/create-admin.php'
     )
-
     foreach ($Item in $Required) {
-        if (-not (Test-Path (Join-Path $Stage $Item))) {
-            throw "Required item missing: $Item"
+        if (-not (Test-Path -LiteralPath (Join-Path $Stage $Item))) {
+            throw "Required deployment file missing: $Item"
         }
     }
 
-    Write-Host "[3/4] Creating ZIP..." -ForegroundColor Yellow
-
+    Write-Host '[4/4] Creating and verifying ZIP...' -ForegroundColor Yellow
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-
+    if (Test-Path -LiteralPath $ZipFile) { Remove-Item -LiteralPath $ZipFile -Force }
     [System.IO.Compression.ZipFile]::CreateFromDirectory(
         $Stage,
         $ZipFile,
@@ -80,59 +69,34 @@ try {
         $false
     )
 
-    Write-Host "[4/4] Verifying archive..." -ForegroundColor Yellow
-
     $Archive = [System.IO.Compression.ZipFile]::OpenRead($ZipFile)
-
     try {
-        $Entries = @($Archive.Entries)
-
-        if (-not ($Entries.FullName -contains ".htaccess")) {
-            throw ".htaccess is missing from ZIP!"
+        $Entries = @($Archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
+        foreach ($RequiredFile in @('.htaccess', '.user.ini', '.gitignore', 'install.php', 'install.token.example', 'DEPLOYMENT-CPANEL.md', 'sql/schema.sql', 'config/config.local.php.example')) {
+            if ($Entries -notcontains $RequiredFile) { throw "ZIP verification failed: $RequiredFile is missing" }
         }
-
-        if (-not ($Entries.FullName -contains ".user.ini")) {
-            throw ".user.ini is missing from ZIP!"
+        $Forbidden = @('config/config.local.php', 'config/config.php', 'config/secrets.php', '.env', 'install.token', 'config/.installed')
+        foreach ($ForbiddenFile in $Forbidden) {
+            if ($Entries -contains $ForbiddenFile) { throw "Secret file found in ZIP: $ForbiddenFile" }
         }
-
-        $ForbiddenEntries = @(
-            "config/config.local.php",
-            "config/config.php",
-            "config/secrets.php",
-            ".env"
-        )
-        foreach ($Forbidden in $ForbiddenEntries) {
-            if ($Entries.FullName -contains $Forbidden) {
-                throw "Sensitive file found in ZIP: $Forbidden"
-            }
-        }
-
-        if ($Entries.FullName | Where-Object { $_ -match '\\.(key|pem|p12|pfx|crt|cer)$' }) {
-            throw "Private key or certificate material found in ZIP!"
-        }
-
-        Write-Host "`nZIP CONTENTS: $($Entries.Count) files" -ForegroundColor Green
+        $PrivateMaterial = @($Entries | Where-Object { $_ -match '\.(key|pem|p12|pfx|crt|cer|der|jks|keystore)$' })
+        if ($PrivateMaterial.Count -gt 0) { throw "Private key/certificate material found: $($PrivateMaterial -join ', ')" }
+        if ($Entries | Where-Object { $_ -match '(^|/)\.git(/|$)' }) { throw 'Git metadata must not be included in deployment ZIP.' }
+        Write-Host "Verified $($Entries.Count) files; no local secrets or key material found." -ForegroundColor Green
     }
     finally {
         $Archive.Dispose()
     }
 
-    $Size = [math]::Round((Get-Item $ZipFile).Length / 1MB, 2)
-
-    Write-Host "`n============================================" -ForegroundColor Green
-    Write-Host "PACKAGE CREATED SUCCESSFULLY" -ForegroundColor Green
-    Write-Host "File: $ZipFile"
-    Write-Host "Size: $Size MB"
-    Write-Host "============================================" -ForegroundColor Green
+    $Size = [math]::Round((Get-Item -LiteralPath $ZipFile).Length / 1MB, 2)
+    Write-Host "`nPACKAGE CREATED: $ZipFile" -ForegroundColor Green
+    Write-Host "SIZE: $Size MB"
 }
 catch {
-    Write-Host "`nERROR: $_" -ForegroundColor Red
-    if (Test-Path $ZipFile) {
-        Remove-Item $ZipFile -Force
-    }
+    Write-Host "`nPACKAGE ERROR: $_" -ForegroundColor Red
+    if (Test-Path -LiteralPath $ZipFile) { Remove-Item -LiteralPath $ZipFile -Force }
+    exit 1
 }
 finally {
-    if (Test-Path $Stage) {
-        Remove-Item $Stage -Recurse -Force
-    }
+    if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
 }

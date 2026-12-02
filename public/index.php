@@ -18,8 +18,10 @@ try {
     respond(['error' => 'configuration_error'], 500);
 }
 date_default_timezone_set($cfg['timezone']??'Asia/Tehran');
-$token=getenv('ADMIN_TOKEN') ?: (string)($cfg['api_token'] ?? '');
-if ($token === 'SET_A_RANDOM_64_HEX_TOKEN') $token = '';
+$token = getenv('ADMIN_TOKEN') ?: (string)($cfg['api_token'] ?? '');
+if (!preg_match('/\A[a-fA-F0-9]{64}\z/', $token)) {
+    $token = ''; // API stays disabled until a strong, generated token is configured.
+}
 $auth=$_SERVER['HTTP_AUTHORIZATION']??'';
 if ($token==='' || !hash_equals('Bearer '.$token,$auth)) respond(['error'=>'unauthorized'],401);
 if (($_SERVER['REQUEST_METHOD']??'GET')==='OPTIONS') respond(['error'=>'method_not_allowed'],405);
@@ -89,9 +91,9 @@ try {
     switch ($endpoint) {
         case 'customers':
             $name=trim((string)($input['name']??''));
-            if ($name==='' || strlen($name)>190) throw new InvoiceValidationException('نام مشتری الزامی است و حداکثر ۱۹۰ نویسه دارد.');
+            if ($name==='' || invoice_text_length($name)>190) throw new InvoiceValidationException('نام مشتری الزامی است و حداکثر ۱۹۰ نویسه دارد.');
             $mobile=trim((string)($input['mobile']??'')); $nationalId=trim((string)($input['national_id']??'')); $email=trim((string)($input['email']??''));
-            if (strlen($mobile)>30 || strlen($nationalId)>20 || strlen($email)>190 || strlen((string)($input['postal_code']??''))>20) throw new InvoiceValidationException('یکی از اطلاعات مشتری بیش از حد مجاز طولانی است.');
+            if (invoice_text_length($mobile)>30 || invoice_text_length($nationalId)>20 || invoice_text_length($email)>190 || invoice_text_length((string)($input['postal_code']??''))>20) throw new InvoiceValidationException('یکی از اطلاعات مشتری بیش از حد مجاز طولانی است.');
             if ($email!=='' && !filter_var($email,FILTER_VALIDATE_EMAIL)) throw new InvoiceValidationException('ایمیل مشتری معتبر نیست.');
             $db->beginTransaction();
             try {

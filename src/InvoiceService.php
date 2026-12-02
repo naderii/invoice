@@ -29,10 +29,17 @@ final class InvoiceService
         return $method;
     }
 
+    private static function textLength(string $value): int
+    {
+        if (function_exists('mb_strlen')) return mb_strlen($value, 'UTF-8');
+        $count = preg_match_all('/./us', $value, $matches);
+        return $count === false ? strlen($value) : $count;
+    }
+
     private function validateReason(string $reason, string $label = 'دلیل'): string
     {
         $reason = trim($reason);
-        if (strlen($reason) > 500) {
+        if (self::textLength($reason) > 500) {
             throw new InvoiceValidationException($label . ' نمی‌تواند بیشتر از ۵۰۰ نویسه باشد.');
         }
         return $reason;
