@@ -3,195 +3,114 @@ declare(strict_types=1);
 
 namespace Invoice;
 
-/**
- * Invoice calculation engine – strictly follows Doc 3 (v1.0) sections 3 & 4.
- *
- * Input line example:
- * [
- *   'quantity'      => '2',
- *   'unit_price'    => 5000000,
- *   'line_discount' => 0,
- *   'taxable'       => true,
- *   'tax_rate_bp'   => 1000,          // 10.00 %  (basis points)
- *   'description'   => 'Service'
- * ]
- *
- * Rows keep their original order (used for Largest-Remainder tie-breaking).
- */
+/** Deterministic invoice calculation engine. All money values are whole Toman. */
 final class InvoiceCalculator
 {
-    /**
-     * @param array<int, array<string, mixed>> $lines
-     * @return array{lines: array<int, array<string, int|bool>>, totals: array<string, int>}
-     */
     public function calculate(array $lines, int $globalDiscount = 0, int $extraCost = 0): array
     {
-        if ($lines === []) {
-            throw new InvoiceValidationException('Invoice needs at least one line.');
-        }
-        if ($globalDiscount < 0) {
-            throw new InvoiceValidationException('Global discount cannot be negative.');
-        }
-        if ($extraCost < 0) {
-            throw new InvoiceValidationException('Extra cost cannot be negative.');
-        }
+        if ($lines === []) throw new InvoiceValidationException('فاکتور باید حداقل یک ردیف داشته باشد.');
+        if (count($lines) > 500) throw new InvoiceValidationException('تعداد ردیف‌های فاکتور از سقف ۵۰۰ بیشتر است.');
+        $globalDiscount = Money::parseAmount($globalDiscount, 'تخفیف کلی');
+        $extraCost = Money::parseAmount($extraCost, 'هزینه جانبی');
+        $rows = []; $sumNet = '0';
 
-        $rows   = [];
-        $sumNet = '0';
-
-        // ------------------------------------------------------------------
-        // Steps 1-3: gross, line discount, net
-        // ------------------------------------------------------------------
-        foreach (array_values($lines) as $i => $l) {
-            $qtyMilli     = Money::parseQuantityMilli((string) $l['quantity']);
-            $price        = (int) $l['unit_price'];
-            $lineDiscount = (int) ($l['line_discount'] ?? 0);
-
-            if ($price > Money::MAX_UNIT_PRICE) {
-                throw new InvoiceValidationException("Line " . ($i + 1) . ": unit price exceeds the allowed limit.");
+        foreach (array_values($lines) as $i => $line) {
+            if (!is_array($line) || !array_key_exists('quantity', $line) || !array_key_exists('unit_price', $line)) {
+                throw new InvoiceValidationException('اطلاعات ردیف ' . ($i+1) . ' ناقص است.');
             }
-            if ($price < 0) {
-                throw new InvoiceValidationException("Line " . ($i + 1) . ": negative unit price.");
-            }
-            if ($lineDiscount < 0) {
-                throw new InvoiceValidationException("Line " . ($i + 1) . ": negative line discount.");
-            }
+            if (!is_string($line['quantity']) && !is_int($line['quantity'])) throw new InvoiceValidationException('تعداد باید به‌صورت رشته یا عدد صحیح ارسال شود.');
+            $qtyMilli = Money::parseQuantityMilli((string)$line['quantity']);
+            $price = Money::parseAmount($line['unit_price'], 'قیمت واحد');
+            if ($price > Money::MAX_UNIT_PRICE) throw new InvoiceValidationException('قیمت واحد از سقف مجاز بیشتر است.');
+            $discount = Money::parseAmount($line['line_discount'] ?? 0, 'تخفیف ردیف');
 
-            $gross = Money::assertAmount(
-                Money::roundDiv(Money::bcmul((string) $qtyMilli, (string) $price), '1000'),
-                "Line " . ($i + 1) . " amount"
-            );
+            $gross = Money::assertAmount(Money::roundDiv(Money::bcmul((string)$qtyMilli, (string)$price), '1000'), 'مبلغ ناخالص ردیف');
+            if ($discount > $gross) throw new InvoiceValidationException('تخفیف ردیف نمی‌تواند بیشتر از مبلغ ناخالص باشد.');
+            $net = $gross - $discount;
+            $description = trim((string)($line['description'] ?? ''));
+            if (strlen($description) > 500) throw new InvoiceValidationException('عنوان ردیف از ۵۰۰ نویسه بیشتر است.');
+            $sumNet = Money::bcadd($sumNet, (string)$net);
+            Money::assertAmount($sumNet, 'جمع مبالغ خالص');
 
-            if ($lineDiscount > $gross) {
-                throw new InvoiceValidationException("Line " . ($i + 1) . ": discount exceeds gross amount.");
-            }
-
-            $taxable = (bool) ($l['taxable'] ?? false);
-            $rate    = $taxable ? (int) ($l['tax_rate_bp'] ?? 0) : 0;
-            if ($rate < 0 || $rate > 10000) { // 0% … 100%
-                throw new InvoiceValidationException("Line " . ($i + 1) . ": invalid tax rate.");
-            }
-
-            $net = $gross - $lineDiscount;
-            $sumNet = Money::bcadd($sumNet, (string) $net);
-            Money::assertAmount($sumNet, 'Invoice total');
+            $taxable = filter_var($line['taxable'] ?? false, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($taxable === null) throw new InvoiceValidationException('وضعیت مشمول یا معاف بودن ردیف نامعتبر است.');
+            $rate = $taxable ? Money::parseAmount($line['tax_rate_bp'] ?? 0, 'نرخ مالیات') : 0;
+            if ($rate > 10000) throw new InvoiceValidationException('نرخ مالیات باید بین صفر تا ۱۰۰ درصد باشد.');
 
             $rows[] = [
-                'quantity_milli'       => $qtyMilli,
-                'unit_price'           => $price,
-                'gross'                => $gross,
-                'line_discount'        => $lineDiscount,
-                'net'                  => $net,
-                'taxable'              => $taxable,
-                'tax_rate_bp'          => $rate,
-                'global_discount_share'=> 0, // filled later
-                'final'                => 0,
-                'tax'                  => 0,
-                'total'                => 0,
+                'description' => $description,
+                'quantity_milli' => $qtyMilli,
+                'unit_price' => $price,
+                'gross' => $gross,
+                'line_discount' => $discount,
+                'net' => $net,
+                'taxable' => $taxable,
+                'tax_rate_bp' => $rate,
+                'global_discount_share' => 0,
+                'final' => 0,
+                'tax' => 0,
+                'total' => 0,
             ];
         }
 
-        // ------------------------------------------------------------------
-        // Step 4: distribute global discount (Largest Remainder)
-        // ------------------------------------------------------------------
-        $nets = array_column($rows, 'net');
-        $shares = $this->distributeDiscount($nets, $globalDiscount);
-
-        foreach ($rows as $i => &$r) {
-            $r['global_discount_share'] = $shares[$i];
-            $r['final'] = $r['net'] - $r['global_discount_share'];
-        }
-        unset($r);
-
-        // ------------------------------------------------------------------
-        // Steps 5-7: tax on final amount of each line + totals
-        // ------------------------------------------------------------------
-        $sumFinal = 0;
-        $sumTax   = 0;
-
-        foreach ($rows as &$r) {
-            $r['tax'] = ($r['taxable'] && $r['tax_rate_bp'] > 0)
-                ? Money::toInt(Money::roundDiv(
-                    Money::bcmul((string) $r['final'], (string) $r['tax_rate_bp']),
-                    '10000'
-                  ))
+        $shares = $this->distributeDiscount(array_column($rows, 'net'), $globalDiscount);
+        $sumFinal = '0'; $sumTax = '0';
+        foreach ($rows as $i => &$row) {
+            $row['global_discount_share'] = $shares[$i];
+            $row['final'] = $row['net'] - $shares[$i];
+            $row['tax'] = ($row['taxable'] && $row['tax_rate_bp'] > 0)
+                ? Money::toInt(Money::roundDiv(Money::bcmul((string)$row['final'], (string)$row['tax_rate_bp']), '10000'))
                 : 0;
-
-            $r['total'] = $r['final'] + $r['tax'];
-            if ($r['total'] > Money::MAX_AMOUNT) {
-                throw new InvoiceValidationException('Line total exceeds the allowed limit.');
-            }
-            $sumFinal += $r['final'];
-            $sumTax   += $r['tax'];
+            $row['total'] = Money::assertAmount(Money::bcadd((string)$row['final'], (string)$row['tax']), 'مبلغ نهایی ردیف');
+            $sumFinal = Money::bcadd($sumFinal, (string)$row['final']);
+            $sumTax = Money::bcadd($sumTax, (string)$row['tax']);
         }
-        unset($r);
+        unset($row);
 
-        $grandTotal = $sumFinal + $sumTax + $extraCost;
-        Money::assertAmount((string) $grandTotal, 'Invoice total');
-
+        $grand = Money::bcadd(Money::bcadd($sumFinal, $sumTax), (string)$extraCost);
         return [
-            'lines'  => $rows,
+            'lines' => $rows,
             'totals' => [
-                'sum_net'            => Money::toInt($sumNet),
-                'global_discount'    => $globalDiscount,
-                'sum_after_discount' => $sumFinal,
-                'sum_tax'            => $sumTax,
-                'extra_cost'         => $extraCost,
-                'grand_total'        => $grandTotal,
+                'sum_net' => Money::toInt($sumNet),
+                'global_discount' => $globalDiscount,
+                'sum_after_discount' => Money::toInt($sumFinal),
+                'sum_tax' => Money::toInt($sumTax),
+                'extra_cost' => $extraCost,
+                'grand_total' => Money::assertAmount($grand, 'مبلغ نهایی فاکتور'),
             ],
         ];
     }
 
-    /**
-     * Largest Remainder distribution (Doc 3 section 4).
-     * Guarantees that the sum of allocated shares equals the requested discount exactly.
-     *
-     * @param int[] $nets
-     * @return int[]
-     */
+    /** Largest Remainder allocation; ties go to earlier displayed line. */
     public function distributeDiscount(array $nets, int $discount): array
     {
-        $nets = array_values($nets);
-        $sum  = '0';
+        if ($discount < 0) throw new InvoiceValidationException('تخفیف کلی نمی‌تواند منفی باشد.');
+        $sum = '0';
         foreach ($nets as $n) {
-            $sum = Money::bcadd($sum, (string) $n);
+            if (!is_int($n) || $n < 0) throw new InvoiceValidationException('مبلغ ردیف نامعتبر است.');
+            $sum = Money::bcadd($sum, (string)$n);
         }
+        if (Money::bccomp((string)$discount, $sum) > 0) throw new InvoiceValidationException('تخفیف کلی از جمع مبالغ ردیف‌ها بیشتر است.');
+        if ($discount === 0) return array_fill(0, count($nets), 0);
+        if ($sum === '0') throw new InvoiceValidationException('برای مبلغ صفر نمی‌توان تخفیف کلی اعمال کرد.');
 
-        if ($discount < 0) {
-            throw new InvoiceValidationException('Global discount cannot be negative.');
+        $alloc = []; $remainders = []; $allocated = '0';
+        foreach (array_values($nets) as $i => $net) {
+            $product = Money::bcmul((string)$net, (string)$discount);
+            [$q, $r] = Money::divmod($product, $sum);
+            $alloc[$i] = Money::toInt($q);
+            $remainders[$i] = $r;
+            $allocated = Money::bcadd($allocated, $q);
         }
-        if (Money::bccomp((string) $discount, $sum) > 0) {
-            throw new InvoiceValidationException('Global discount exceeds sum of line net amounts.');
-        }
-        if ($discount === 0) {
-            return array_fill(0, count($nets), 0);
-        }
-
-        $alloc     = [];
-        $rem       = [];
-        $allocated = 0;
-
-        foreach ($nets as $i => $n) {
-            $prod       = Money::bcmul((string) $n, (string) $discount);
-            $q          = Money::bcdiv($prod, $sum, 0);
-            $alloc[$i]  = (int) $q;
-            $rem[$i]    = Money::bcmod($prod, $sum);
-            $allocated += $alloc[$i];
-        }
-
-        $left  = $discount - $allocated;
+        $left = Money::toInt(Money::bcsub((string)$discount, $allocated));
         $order = array_keys($nets);
-
-        // Larger remainder first; tie → earlier display order
-        usort($order, static function (int $a, int $b) use ($rem): int {
-            $c = Money::bccomp($rem[$b], $rem[$a]);
-            return $c !== 0 ? $c : ($a <=> $b);
+        usort($order, static function (int $a, int $b) use ($remainders): int {
+            $cmp = Money::bccomp($remainders[$b], $remainders[$a]);
+            return $cmp !== 0 ? $cmp : ($a <=> $b);
         });
-
-        for ($k = 0; $k < $left; $k++) {
-            $alloc[$order[$k]]++;
-        }
-
-        return $alloc;
+        // Largest-remainder theorem guarantees left < number of positive-weight rows.
+        for ($i = 0; $i < $left; $i++) $alloc[$order[$i]]++;
+        ksort($alloc);
+        return array_values($alloc);
     }
 }

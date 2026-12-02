@@ -1,0 +1,18 @@
+<?php
+declare(strict_types=1);
+
+// Copy this file to config.local.php and enter real values.
+return [
+    'db_host' => 'localhost',
+    'db_name' => 'YOUR_CPANEL_DATABASE',
+    'db_user' => 'YOUR_CPANEL_DB_USER',
+    'db_pass' => 'YOUR_LONG_DATABASE_PASSWORD',
+    'api_token' => 'PASTE_64_HEX_CHAR_RANDOM_TOKEN_HERE',
+    'seller' => [
+        'name' => 'نام فروشنده',
+        'national_id' => '',
+        'economic_code' => '',
+        'address' => '',
+        'phone' => '',
+    ],
+];

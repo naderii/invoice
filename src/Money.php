@@ -3,138 +3,152 @@ declare(strict_types=1);
 
 namespace Invoice;
 
-/**
- * Integer-only money math (Doc 3 – sections 2 & 13-1).
- * All amounts are whole Toman.
- *
- * Prefer BCMath when available. Falls back to pure PHP string arithmetic
- * so the code remains testable even on minimal PHP builds.
- */
+/** Exact non-negative integer arithmetic for Toman. No float operations. */
 final class Money
 {
-    // Version-1 hard limits (Toman)
-    public const MAX_UNIT_PRICE     = 9_000_000_000;          // 9 billion
-    public const MAX_QUANTITY_MILLI = 999_999_999;             // 999,999.999
-    public const MIN_QUANTITY_MILLI = 1;                       // 0.001
-    public const MAX_AMOUNT         = 9_000_000_000_000_000;  // 9 quadrillion
+    public const MAX_UNIT_PRICE = 9_000_000_000;
+    public const MAX_QUANTITY_MILLI = 999_999_999;
+    public const MIN_QUANTITY_MILLI = 1;
+    public const MAX_AMOUNT = 9_000_000_000_000_000;
 
-    private static function hasBc(): bool
+    public static function normalizeDigits(string $value): string
     {
-        return function_exists('bccomp');
+        return strtr($value, [
+            '۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9',
+            '٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9',
+        ]);
     }
 
-    // ------------------------------------------------------------------
-    // Basic arithmetic helpers (BCMath or pure PHP)
-    // ------------------------------------------------------------------
+    private static function norm(string $v): string
+    {
+        if (!preg_match('/^\d+$/', $v)) {
+            throw new \InvalidArgumentException('Expected a non-negative integer string.');
+        }
+        $v = ltrim($v, '0');
+        return $v === '' ? '0' : $v;
+    }
 
     public static function bccomp(string $a, string $b): int
     {
-        if (self::hasBc()) {
-            return \bccomp($a, $b);
-        }
-        // Pure PHP: compare as integers via string
-        $a = ltrim($a, '0') ?: '0';
-        $b = ltrim($b, '0') ?: '0';
-        if ($a === $b) return 0;
-        $la = strlen($a);
-        $lb = strlen($b);
-        if ($la !== $lb) return $la > $lb ? 1 : -1;
-        return $a > $b ? 1 : -1;
+        $a = self::norm($a); $b = self::norm($b);
+        if (strlen($a) !== strlen($b)) return strlen($a) <=> strlen($b);
+        return strcmp($a, $b) <=> 0;
     }
 
     public static function bcadd(string $a, string $b): string
     {
-        if (self::hasBc()) {
-            return \bcadd($a, $b, 0);
+        $a = self::norm($a); $b = self::norm($b);
+        $i = strlen($a)-1; $j = strlen($b)-1; $carry = 0; $out = '';
+        while ($i >= 0 || $j >= 0 || $carry) {
+            $x = $i >= 0 ? (int)$a[$i--] : 0;
+            $y = $j >= 0 ? (int)$b[$j--] : 0;
+            $n = $x + $y + $carry;
+            $out .= (string)($n % 10); $carry = intdiv($n, 10);
         }
-        return (string) ( (int)$a + (int)$b ); // safe for our bounded values in tests
+        return strrev($out);
+    }
+
+    public static function bcsub(string $a, string $b): string
+    {
+        $a = self::norm($a); $b = self::norm($b);
+        if (self::bccomp($a, $b) < 0) throw new \InvalidArgumentException('Negative result is not supported.');
+        $i = strlen($a)-1; $j = strlen($b)-1; $borrow = 0; $out = '';
+        while ($i >= 0) {
+            $x = (int)$a[$i--] - $borrow;
+            $y = $j >= 0 ? (int)$b[$j--] : 0;
+            $borrow = 0;
+            if ($x < $y) { $x += 10; $borrow = 1; }
+            $out .= (string)($x-$y);
+        }
+        return self::norm(strrev($out));
     }
 
     public static function bcmul(string $a, string $b): string
     {
-        if (self::hasBc()) {
-            return \bcmul($a, $b, 0);
+        $a = self::norm($a); $b = self::norm($b);
+        if ($a === '0' || $b === '0') return '0';
+        $la = strlen($a); $lb = strlen($b); $res = array_fill(0, $la+$lb, 0);
+        for ($i=$la-1; $i>=0; $i--) {
+            for ($j=$lb-1; $j>=0; $j--) {
+                $p = ((int)$a[$i]) * ((int)$b[$j]) + $res[$i+$j+1];
+                $res[$i+$j+1] = $p % 10;
+                $res[$i+$j] += intdiv($p, 10);
+            }
         }
-        // For test suite values this is sufficient; production must have bcmath
-        return (string) ( (int)$a * (int)$b );
+        return self::norm(implode('', $res));
+    }
+
+    /** @return array{0:string,1:string} quotient and remainder */
+    public static function divmod(string $a, string $b): array
+    {
+        $a = self::norm($a); $b = self::norm($b);
+        if ($b === '0') throw new \DivisionByZeroError();
+        $q = ''; $r = '0';
+        for ($i=0, $len=strlen($a); $i<$len; $i++) {
+            $r = self::norm(($r === '0' ? '' : $r) . $a[$i]);
+            $digit = 0;
+            while (self::bccomp($r, $b) >= 0) { $r = self::bcsub($r, $b); $digit++; }
+            $q .= (string)$digit;
+        }
+        return [self::norm($q), self::norm($r)];
     }
 
     public static function bcdiv(string $a, string $b, int $scale = 0): string
     {
-        if (self::hasBc()) {
-            return \bcdiv($a, $b, $scale);
-        }
-        if ($scale === 0) {
-            return (string) intdiv((int)$a, (int)$b);
-        }
-        return (string) ((int)$a / (int)$b); // not used with scale > 0 in our code
+        if ($scale !== 0) throw new \InvalidArgumentException('Only integer division is supported.');
+        return self::divmod($a, $b)[0];
     }
 
     public static function bcmod(string $a, string $b): string
     {
-        if (self::hasBc()) {
-            return \bcmod($a, $b);
-        }
-        return (string) ((int)$a % (int)$b);
+        return self::divmod($a, $b)[1];
     }
 
-    // ------------------------------------------------------------------
-    // Public API
-    // ------------------------------------------------------------------
-
-    /**
-     * Round half-up of (numerator / denominator).
-     * Both operands must be non-negative, denominator > 0.
-     * Returns a string of the integer result.
-     */
+    /** Round non-negative numerator / positive denominator to nearest integer, ties upward. */
     public static function roundDiv(string $num, string $den): string
     {
-        if (self::bccomp($den, '0') <= 0 || self::bccomp($num, '0') < 0) {
-            throw new \InvalidArgumentException('roundDiv: invalid operands');
-        }
-        // floor( (2n + d) / (2d) )  ==  round-half-up of n/d
-        return self::bcdiv(
-            self::bcadd(self::bcmul($num, '2'), $den),
-            self::bcmul($den, '2'),
-            0
-        );
+        $num = self::norm($num); $den = self::norm($den);
+        if ($den === '0') throw new \InvalidArgumentException('Denominator must be positive.');
+        [$q, $r] = self::divmod($num, $den);
+        return self::bccomp(self::bcmul($r, '2'), $den) >= 0 ? self::bcadd($q, '1') : $q;
     }
 
-    /**
-     * Parse quantity text ("1", "1.5", "0.125") into milli-units (max 3 decimals, > 0).
-     */
     public static function parseQuantityMilli(string $qty): int
     {
-        $qty = trim($qty);
+        $qty = str_replace('٫', '.', trim(self::normalizeDigits($qty)));
         if (!preg_match('/^(\d+)(?:\.(\d{1,3}))?$/', $qty, $m)) {
-            throw new InvoiceValidationException('Invalid quantity format (max 3 decimals).');
+            throw new InvoiceValidationException('تعداد باید عدد مثبت با حداکثر سه رقم اعشار باشد.');
         }
-        $milli = $m[1] . str_pad($m[2] ?? '', 3, '0');
-        $milli = ltrim($milli, '0');
-        if ($milli === '') {
-            throw new InvoiceValidationException('Quantity must be greater than zero.');
+        $milli = self::norm($m[1] . str_pad($m[2] ?? '', 3, '0'));
+        if ($milli === '0') throw new InvoiceValidationException('تعداد باید بیشتر از صفر باشد.');
+        if (self::bccomp($milli, (string)self::MAX_QUANTITY_MILLI) > 0) {
+            throw new InvoiceValidationException('تعداد از سقف مجاز بیشتر است.');
         }
-        if (self::bccomp($milli, (string) self::MAX_QUANTITY_MILLI) > 0) {
-            throw new InvoiceValidationException('Quantity exceeds the maximum allowed (999999.999).');
-        }
-        return (int) $milli;
+        return (int)$milli;
     }
 
-    /** Convert a numeric string to int, failing loudly on overflow or negative. */
+    public static function parseAmount(mixed $value, string $label = 'مبلغ'): int
+    {
+        if (is_int($value)) $s = (string)$value;
+        elseif (is_string($value)) $s = trim(self::normalizeDigits($value));
+        else throw new InvoiceValidationException("$label نامعتبر است.");
+        if (!preg_match('/^\d+$/', $s)) throw new InvoiceValidationException("$label باید عدد صحیح و غیرمنفی باشد.");
+        return self::assertAmount(self::norm($s), $label);
+    }
+
     public static function toInt(string $v): int
     {
-        if (self::bccomp($v, (string) PHP_INT_MAX) > 0 || self::bccomp($v, '0') < 0) {
-            throw new InvoiceValidationException('Amount out of supported range.');
-        }
-        return (int) $v;
+        $v = self::norm($v);
+        if (self::bccomp($v, (string)PHP_INT_MAX) > 0) throw new InvoiceValidationException('مبلغ خارج از محدوده عددی PHP است.');
+        return (int)$v;
     }
 
-    /** Amount must be within 0..MAX_AMOUNT. */
-    public static function assertAmount(string $v, string $what): int
+    public static function assertAmount(string $v, string $what = 'مبلغ'): int
     {
-        if (self::bccomp($v, '0') < 0 || self::bccomp($v, (string) self::MAX_AMOUNT) > 0) {
-            throw new InvoiceValidationException("$what exceeds the allowed limit.");
+        $v = self::norm($v);
+        if (self::bccomp($v, (string)self::MAX_AMOUNT) > 0 || self::bccomp($v, (string)PHP_INT_MAX) > 0) {
+            throw new InvoiceValidationException("$what از سقف مجاز بیشتر است.");
         }
-        return (int) $v;
+        return (int)$v;
     }
 }

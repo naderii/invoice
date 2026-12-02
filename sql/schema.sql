@@ -1,153 +1,218 @@
+-- Invoice Core v1.0 schema. MySQL 8 / MariaDB 10.5+, InnoDB, utf8mb4.
 SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
 
--- ------------------------------------------------------------------
--- Customers (minimal but usable for v1)
--- ------------------------------------------------------------------
 CREATE TABLE customers (
-    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    name            VARCHAR(190) NOT NULL,
-    mobile          VARCHAR(20)  NULL,
-    national_id     VARCHAR(20)  NULL,
-    is_active       TINYINT(1)   NOT NULL DEFAULT 1,
-    created_at      DATETIME     NOT NULL,
-    updated_at      DATETIME     NULL,
-    INDEX idx_mobile (mobile),
-    INDEX idx_name (name)
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(190) NOT NULL,
+    mobile VARCHAR(30) NULL,
+    national_id VARCHAR(20) NULL,
+    email VARCHAR(190) NULL,
+    address TEXT NULL,
+    postal_code VARCHAR(20) NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NULL,
+    INDEX idx_customers_mobile (mobile),
+    INDEX idx_customers_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ------------------------------------------------------------------
--- Sequence for document numbers (row-locked)
--- ------------------------------------------------------------------
 CREATE TABLE invoice_sequences (
-    doc_type        CHAR(3)      NOT NULL,          -- INV / PRO
-    jalali_year     SMALLINT     NOT NULL,
-    last_seq        INT UNSIGNED NOT NULL DEFAULT 0,
-    PRIMARY KEY (doc_type, jalali_year)
+    doc_type CHAR(3) NOT NULL,
+    jalali_year SMALLINT UNSIGNED NOT NULL,
+    last_seq INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (doc_type, jalali_year),
+    CONSTRAINT chk_sequence_type CHECK (doc_type IN ('INV','PRO')),
+    CONSTRAINT chk_sequence_range CHECK (last_seq <= 999999)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ------------------------------------------------------------------
--- Invoices
--- ------------------------------------------------------------------
 CREATE TABLE invoices (
-    id                      BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    doc_type                ENUM('INV','PRO') NOT NULL,
-    number                  VARCHAR(20)  NULL,
-    customer_id             BIGINT UNSIGNED NOT NULL,
-    state                   ENUM('draft','issued','cancelled') NOT NULL DEFAULT 'draft',
-
-    global_discount         BIGINT NOT NULL DEFAULT 0,
-    extra_cost              BIGINT NOT NULL DEFAULT 0,
-    sum_net                 BIGINT NOT NULL DEFAULT 0,
-    sum_after_discount      BIGINT NOT NULL DEFAULT 0,
-    sum_tax                 BIGINT NOT NULL DEFAULT 0,
-    grand_total             BIGINT NOT NULL DEFAULT 0,
-
-    notes                   TEXT NULL,
-    cancellation_reason     VARCHAR(500) NULL,
-
-    issued_at               DATETIME NULL,
-    cancelled_at            DATETIME NULL,
-    created_at              DATETIME NOT NULL,
-    updated_at              DATETIME NULL,
-
-    UNIQUE KEY uq_number (number),
-    INDEX idx_customer (customer_id),
-    INDEX idx_state (state),
-    INDEX idx_issued_at (issued_at),
-    CONSTRAINT fk_invoices_customer
-        FOREIGN KEY (customer_id) REFERENCES customers(id)
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    doc_type ENUM('INV','PRO') NOT NULL,
+    number VARCHAR(20) NULL,
+    customer_id BIGINT UNSIGNED NOT NULL,
+    source_proforma_id BIGINT UNSIGNED NULL,
+    customer_snapshot JSON NOT NULL,
+    seller_snapshot JSON NULL,
+    state ENUM('draft','issued','cancelled') NOT NULL DEFAULT 'draft',
+    global_discount BIGINT NOT NULL DEFAULT 0,
+    extra_cost BIGINT NOT NULL DEFAULT 0,
+    sum_net BIGINT NOT NULL DEFAULT 0,
+    sum_after_discount BIGINT NOT NULL DEFAULT 0,
+    sum_tax BIGINT NOT NULL DEFAULT 0,
+    grand_total BIGINT NOT NULL DEFAULT 0,
+    notes TEXT NULL,
+    cancellation_reason VARCHAR(500) NULL,
+    issued_at DATETIME NULL,
+    cancelled_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NULL,
+    UNIQUE KEY uq_invoices_number (number),
+    INDEX idx_invoices_customer (customer_id),
+    UNIQUE KEY uq_invoice_source_proforma (source_proforma_id),
+    INDEX idx_invoices_state (state),
+    INDEX idx_invoices_issued_at (issued_at),
+    CONSTRAINT fk_invoices_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_invoice_source_proforma FOREIGN KEY (source_proforma_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_invoice_amounts CHECK (
+        global_discount >= 0 AND extra_cost >= 0 AND sum_net >= 0 AND
+        sum_after_discount >= 0 AND sum_tax >= 0 AND grand_total >= 0
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ------------------------------------------------------------------
--- Invoice line items (snapshot of prices & tax at creation time)
--- ------------------------------------------------------------------
 CREATE TABLE invoice_items (
-    id                      BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    invoice_id              BIGINT UNSIGNED NOT NULL,
-    sort_order              INT NOT NULL,
-
-    description             VARCHAR(500) NOT NULL DEFAULT '',
-    quantity_milli          BIGINT NOT NULL,          -- quantity * 1000
-    unit_price              BIGINT NOT NULL,
-
-    gross                   BIGINT NOT NULL,
-    line_discount           BIGINT NOT NULL,
-    net                     BIGINT NOT NULL,
-    global_discount_share   BIGINT NOT NULL,
-    final                   BIGINT NOT NULL,          -- after all discounts
-
-    taxable                 TINYINT(1) NOT NULL,
-    tax_rate_bp             INT NOT NULL,             -- basis points (1000 = 10%)
-    tax                     BIGINT NOT NULL,
-    total                   BIGINT NOT NULL,          -- final + tax
-
-    CONSTRAINT fk_items_invoice
-        FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
-    INDEX idx_invoice (invoice_id)
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    invoice_id BIGINT UNSIGNED NOT NULL,
+    sort_order INT UNSIGNED NOT NULL,
+    description VARCHAR(500) NOT NULL DEFAULT '',
+    quantity_milli BIGINT UNSIGNED NOT NULL,
+    unit_price BIGINT NOT NULL,
+    gross BIGINT NOT NULL,
+    line_discount BIGINT NOT NULL,
+    net BIGINT NOT NULL,
+    global_discount_share BIGINT NOT NULL,
+    final BIGINT NOT NULL,
+    taxable TINYINT(1) NOT NULL DEFAULT 0,
+    tax_rate_bp INT UNSIGNED NOT NULL DEFAULT 0,
+    tax BIGINT NOT NULL,
+    total BIGINT NOT NULL,
+    INDEX idx_items_invoice (invoice_id, sort_order),
+    CONSTRAINT fk_items_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+    CONSTRAINT chk_item_values CHECK (
+        quantity_milli > 0 AND unit_price >= 0 AND gross >= 0 AND line_discount >= 0 AND
+        net >= 0 AND global_discount_share >= 0 AND final >= 0 AND tax >= 0 AND total >= 0
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ------------------------------------------------------------------
--- Payments
--- ------------------------------------------------------------------
+-- A payment records the full amount received. Only payment_allocations count as invoice settlement.
 CREATE TABLE payments (
-    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    customer_id     BIGINT UNSIGNED NOT NULL,
-    invoice_id      BIGINT UNSIGNED NULL,             -- NULL = unallocated / pure credit
-    amount          BIGINT NOT NULL,
-    kind            ENUM('payment','refund') NOT NULL DEFAULT 'payment',
-    tracking_code   VARCHAR(100) NULL,
-    notes           VARCHAR(500) NULL,
-    created_at      DATETIME NOT NULL,
-
-    INDEX idx_invoice (invoice_id),
-    INDEX idx_customer (customer_id),
-    CONSTRAINT fk_payments_customer
-        FOREIGN KEY (customer_id) REFERENCES customers(id),
-    CONSTRAINT fk_payments_invoice
-        FOREIGN KEY (invoice_id) REFERENCES invoices(id)
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    customer_id BIGINT UNSIGNED NOT NULL,
+    invoice_id BIGINT UNSIGNED NULL,
+    amount BIGINT NOT NULL,
+    method VARCHAR(40) NOT NULL DEFAULT 'cash',
+    tracking_code VARCHAR(100) NULL,
+    notes VARCHAR(500) NULL,
+    idempotency_key VARCHAR(80) NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_payment_idempotency (idempotency_key),
+    INDEX idx_payments_customer (customer_id, created_at),
+    INDEX idx_payments_invoice (invoice_id),
+    CONSTRAINT fk_payments_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_payments_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_payment_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ------------------------------------------------------------------
--- Customer credit ledger (immutable history)
--- ------------------------------------------------------------------
+-- Signed rows: positive = allocate to invoice, negative = release/reverse allocation.
+CREATE TABLE payment_allocations (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    payment_id BIGINT UNSIGNED NOT NULL,
+    invoice_id BIGINT UNSIGNED NOT NULL,
+    amount BIGINT NOT NULL,
+    operation ENUM('allocate','release','reverse') NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_pa_invoice (invoice_id),
+    INDEX idx_pa_payment (payment_id),
+    CONSTRAINT fk_pa_payment FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_pa_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_pa_amount CHECK ((operation='allocate' AND amount>0) OR (operation IN ('release','reverse') AND amount<0))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Immutable credit ledger. Each positive row is a credit lot; linked rows adjust that lot.
 CREATE TABLE credit_ledger (
-    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    customer_id     BIGINT UNSIGNED NOT NULL,
-    amount          BIGINT NOT NULL COMMENT '+ = credit added, - = credit used/refunded',
-    reason          ENUM(
-                        'overpayment',
-                        'cancel_to_credit',
-                        'cancel_return_credit',
-                        'apply_to_invoice',
-                        'refund'
-                    ) NOT NULL,
-    invoice_id      BIGINT UNSIGNED NULL,
-    payment_id      BIGINT UNSIGNED NULL,
-    notes           VARCHAR(500) NULL,
-    created_at      DATETIME NOT NULL,
-
-    INDEX idx_customer (customer_id),
-    INDEX idx_invoice (invoice_id),
-    CONSTRAINT fk_credit_customer
-        FOREIGN KEY (customer_id) REFERENCES customers(id),
-    CONSTRAINT fk_credit_invoice
-        FOREIGN KEY (invoice_id) REFERENCES invoices(id)
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    customer_id BIGINT UNSIGNED NOT NULL,
+    amount BIGINT NOT NULL,
+    reason ENUM('overpayment','cancel_to_credit','cancel_return_credit','apply_to_invoice','refund','payment_reversal','credit_replacement','manual_credit') NOT NULL,
+    invoice_id BIGINT UNSIGNED NULL,
+    payment_id BIGINT UNSIGNED NULL,
+    source_credit_id BIGINT UNSIGNED NULL,
+    notes VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_credit_customer (customer_id, created_at),
+    INDEX idx_credit_invoice (invoice_id),
+    INDEX idx_credit_payment (payment_id),
+    INDEX idx_credit_source (source_credit_id),
+    CONSTRAINT fk_credit_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_credit_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_credit_payment FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_credit_source FOREIGN KEY (source_credit_id) REFERENCES credit_ledger(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_credit_amount CHECK (
+        (reason IN ('overpayment','cancel_to_credit','cancel_return_credit','credit_replacement','manual_credit') AND amount>0) OR
+        (reason IN ('apply_to_invoice','refund','payment_reversal') AND amount<0)
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- ------------------------------------------------------------------
--- Audit log
--- ------------------------------------------------------------------
+-- Signed source-lot allocations: positive = consumed, negative = consumption released.
+CREATE TABLE credit_allocations (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    credit_entry_id BIGINT UNSIGNED NOT NULL,
+    invoice_id BIGINT UNSIGNED NOT NULL,
+    amount BIGINT NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_ca_invoice (invoice_id),
+    INDEX idx_ca_credit_entry (credit_entry_id),
+    CONSTRAINT fk_ca_credit_entry FOREIGN KEY (credit_entry_id) REFERENCES credit_ledger(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_ca_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_ca_amount CHECK (amount <> 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE refunds (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    customer_id BIGINT UNSIGNED NOT NULL,
+    payment_id BIGINT UNSIGNED NULL,
+    invoice_id BIGINT UNSIGNED NULL,
+    amount BIGINT NOT NULL,
+    method VARCHAR(40) NOT NULL,
+    reason VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_refunds_customer (customer_id, created_at),
+    INDEX idx_refunds_payment (payment_id),
+    CONSTRAINT fk_refunds_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_refunds_payment FOREIGN KEY (payment_id) REFERENCES payments(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_refunds_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_refund_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE financial_requests (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    idempotency_key VARCHAR(80) NOT NULL,
+    action VARCHAR(40) NOT NULL,
+    entity_id BIGINT UNSIGNED NOT NULL,
+    amount BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    CONSTRAINT chk_financial_request_amount CHECK (amount >= 0),
+    UNIQUE KEY uq_financial_request_key (idempotency_key),
+    INDEX idx_financial_request_entity (action, entity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE audit_logs (
-    id              BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    action          VARCHAR(60)  NOT NULL,
-    entity          VARCHAR(40)  NOT NULL,
-    entity_id       BIGINT       NOT NULL,
-    detail          JSON         NULL,
-    created_at      DATETIME     NOT NULL,
-
-    INDEX idx_entity (entity, entity_id),
-    INDEX idx_created (created_at)
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_user_id BIGINT UNSIGNED NULL,
+    action VARCHAR(60) NOT NULL,
+    entity VARCHAR(40) NOT NULL,
+    entity_id BIGINT NOT NULL,
+    detail JSON NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_audit_entity (entity, entity_id),
+    INDEX idx_audit_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-SET FOREIGN_KEY_CHECKS = 1;
+CREATE TABLE users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(60) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('admin') NOT NULL DEFAULT 'admin',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    last_login_at DATETIME NULL,
+    created_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE login_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username_key CHAR(64) NOT NULL,
+    ip_key CHAR(64) NOT NULL,
+    attempted_at DATETIME NOT NULL,
+    INDEX idx_login_username_time (username_key, attempted_at),
+    INDEX idx_login_ip_time (ip_key, attempted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

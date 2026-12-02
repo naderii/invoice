@@ -1,0 +1,98 @@
+
+# ==========================================
+# Secrets & Environment Configuration
+# ==========================================
+.env
+.env.*
+!.env.example
+
+config/config.php
+config/secrets.php
+config/*.local.php
+
+*.key
+*.pem
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# ==========================================
+# Dependencies
+# ==========================================
+/vendor/
+/node_modules/
+
+# ==========================================
+# Runtime & Temporary Files
+# ==========================================
+/storage/
+/tmp/
+/temp/
+/cache/
+/runtime/
+/logs/
+
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*.bak
+*.old
+*.orig
+*~
+
+# ==========================================
+# Database & Backups
+# ==========================================
+*.sql.gz
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+*.bak.sql
+/database-backups/
+/backups/
+
+# Keep database structure and migrations
+!/sql/
+!/database/
+!/migrations/
+
+# ==========================================
+# IDE & OS
+# ==========================================
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==========================================
+# Deployment & Server Files
+# ==========================================
+.htpasswd
+.user.ini
+php.ini
+error_log
+access_log
+
+# ==========================================
+# Archives & Build Outputs
+# ==========================================
+*.zip
+*.tar
+*.tar.gz
+*.7z
+*.rar
+
+/dist/
+/build/
+
+# ==========================================
+# Test & Coverage
+# ==========================================
+/coverage/
+.phpunit.cache/
+.phpunit.result.cache

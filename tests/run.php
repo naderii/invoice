@@ -111,6 +111,29 @@ $big = 5_000_000_000_000;
 $d = $c->distributeDiscount([$big, $big], $big);
 check('big values no overflow', $d, [2_500_000_000_000, 2_500_000_000_000]);
 
+
+// Exact arbitrary-length integer arithmetic (works without BCMath)
+check('big add exact', Money::bcadd('8999999999999999', '1'), '9000000000000000');
+check('big multiply exact', Money::bcmul('999999999', '9000000000'), '8999999991000000000');
+check('big divide exact', Money::bcdiv('8999999991000000000', '1000'), '8999999991000000');
+check('big modulo exact', Money::bcmod('1000000000000000001', '97'), '90');
+check('big compare exact', Money::bccomp('9007199254740993', '9007199254740992'), 1);
+check('subtract exact', Money::bcsub('10000000000000000', '1'), '9999999999999999');
+
+// Largest-remainder tie and large-number cases
+check('largest remainder equal thirds', $c->distributeDiscount([100,100,100],100), [34,33,33]);
+check('largest remainder zero-weight row', $c->distributeDiscount([0,100,100],1), [0,1,0]);
+check('large round half-up', Money::roundDiv('17999999982000000000','2000'), '8999999991000000');
+
+// Additional validation
+throws('decimal money rejected', fn() => Money::parseAmount('12.5'));
+throws('negative money rejected', fn() => Money::parseAmount('-1'));
+throws('too large money rejected', fn() => Money::parseAmount('9000000000000001'));
+
+
+check('Persian quantity digits', Money::parseQuantityMilli('۱٫۵') === 1500 ? true : false, true);
+check('Persian amount digits', Money::parseAmount('۱۲۳۴۵') , 12345);
+
 // ------------------------------------------------------------------
 // Payment status
 // ------------------------------------------------------------------
@@ -138,6 +161,9 @@ throws('quantity zero',        fn() => $c->calculate([['quantity' => '0', 'unit_
 throws('negative unit price',  fn() => $c->calculate([['quantity' => '1', 'unit_price' => -10]]));
 throws('line discount > gross', fn() => $c->calculate([['quantity' => '1', 'unit_price' => 1000, 'line_discount' => 1001]]));
 throws('global discount > sum', fn() => $c->calculate([['quantity' => '1', 'unit_price' => 1000]], 2000));
+throws('invalid taxable flag', fn() => $c->calculate([['quantity' => '1', 'unit_price' => 1000, 'taxable' => 'maybe']]));
+throws('float quantity rejected', fn() => $c->calculate([['quantity' => 1.5, 'unit_price' => 1000]]));
+throws('long description rejected', fn() => $c->calculate([['quantity' => '1', 'unit_price' => 1000, 'description' => str_repeat('x',501)]]));
 
 $r = $c->calculate([['quantity' => '999999.999', 'unit_price' => 9000000000]]);
 check('max line within cap', $r['lines'][0]['gross'], 8999999991000000);
@@ -158,6 +184,7 @@ check('extra cost added', $r['totals']['grand_total'], 1050000);
 // ------------------------------------------------------------------
 check('jalali 2026-12-01 → 1405', DocumentNumber::jalaliYear(new DateTime('2026-12-01')), 1405);
 check('jalali 2026-03-21 → 1405', DocumentNumber::jalaliYear(new DateTime('2026-03-21 12:00')), 1405);
+check('jalali 2026-03-20 → 1404', DocumentNumber::jalaliYear(new DateTime('2026-03-20 12:00')), 1404);
 
 // ------------------------------------------------------------------
 echo "\n$pass passed, $fail failed\n";

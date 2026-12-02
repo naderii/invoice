@@ -1,0 +1,208 @@
+<?php
+declare(strict_types=1);
+
+/*
+|--------------------------------------------------------------------------
+| Application Configuration
+|--------------------------------------------------------------------------
+*/
+
+$privateDir = getenv('INVOICE_APP_PRIVATE') ?: dirname(__DIR__);
+$cfgFile = $privateDir . '/config/config.php';
+
+if (!is_file($cfgFile)) {
+    http_response_code(500);
+    exit('Application configuration is missing.');
+}
+
+$cfg = require $cfgFile;
+
+date_default_timezone_set($cfg['timezone'] ?? 'Asia/Tehran');
+
+
+/*
+|--------------------------------------------------------------------------
+| HTTPS Detection
+|--------------------------------------------------------------------------
+*/
+
+$isHttps =
+    (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
+    || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+
+
+/*
+|--------------------------------------------------------------------------
+| Session Security
+|--------------------------------------------------------------------------
+*/
+
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
+ini_set('session.cookie_httponly', '1');
+ini_set('session.cookie_samesite', 'Lax');
+
+/*
+ * Automatically detect application URL path.
+ * Examples:
+ * /login.php           => /
+ * /invoice/login.php   => /invoice/
+ */
+
+$scriptName = str_replace(
+    '\\',
+    '/',
+    (string)($_SERVER['SCRIPT_NAME'] ?? '/')
+);
+
+$scriptDir = dirname($scriptName);
+
+$cookiePath = ($scriptDir === '/' || $scriptDir === '.' || $scriptDir === '\\')
+    ? '/'
+    : rtrim($scriptDir, '/') . '/';
+
+session_name('invoice_session');
+
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => $cookiePath,
+    'secure' => $isHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Application Helpers
+|--------------------------------------------------------------------------
+*/
+
+function app_private_dir(): string
+{
+    return getenv('INVOICE_APP_PRIVATE') ?: dirname(__DIR__);
+}
+
+function app_config(): array
+{
+    static $c;
+
+    return $c ??= require app_private_dir() . '/config/config.php';
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Database
+|--------------------------------------------------------------------------
+*/
+
+function db(): PDO
+{
+    static $db;
+
+    if ($db instanceof PDO) {
+        return $db;
+    }
+
+    $c = app_config();
+
+    $dsn = getenv('DB_DSN')
+        ?: "mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4";
+
+    $db = new PDO($dsn, $c['db_user'], $c['db_pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+
+    return $db;
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Output Escaping
+|--------------------------------------------------------------------------
+*/
+
+function h(string $s): string
+{
+    return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| CSRF Protection
+|--------------------------------------------------------------------------
+*/
+
+function csrf(): string
+{
+    return $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
+}
+
+function check_csrf(): void
+{
+    $sessionToken = (string)($_SESSION['csrf'] ?? '');
+    $requestToken = (string)($_POST['csrf'] ?? '');
+
+    if (
+        $sessionToken === ''
+        || $requestToken === ''
+        || !hash_equals($sessionToken, $requestToken)
+    ) {
+        http_response_code(400);
+        exit('درخواست نامعتبر است.');
+    }
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Authentication & Session Timeout
+|--------------------------------------------------------------------------
+*/
+
+function require_login(bool $admin = true): void
+{
+    if (empty($_SESSION['uid'])) {
+        header('Location: login.php');
+        exit;
+    }
+
+    if ($admin && ($_SESSION['role'] ?? '') !== 'admin') {
+        http_response_code(403);
+        exit('دسترسی غیرمجاز');
+    }
+
+    $last = (int)($_SESSION['last_activity'] ?? time());
+
+    if (time() - $last > 1800) {
+        $_SESSION = [];
+
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+
+            setcookie(session_name(), '', [
+                'expires' => time() - 42000,
+                'path' => $params['path'],
+                'secure' => $params['secure'],
+                'httponly' => $params['httponly'],
+                'samesite' => $params['samesite'] ?? 'Lax',
+            ]);
+        }
+
+        session_destroy();
+
+        header('Location: login.php?expired=1');
+        exit;
+    }
+
+    $_SESSION['last_activity'] = time();
+}
