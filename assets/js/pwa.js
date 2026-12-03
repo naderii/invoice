@@ -9,7 +9,8 @@
 
   if ('serviceWorker' in navigator && window.isSecureContext) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+      const appVersion = document.documentElement.dataset.appVersion || '0.0.0';
+      navigator.serviceWorker.register(`sw.js?v=${encodeURIComponent(appVersion)}`, { scope: './' }).catch(() => {});
     }, { once: true });
   }
 

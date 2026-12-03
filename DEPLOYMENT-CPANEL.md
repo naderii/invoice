@@ -1,14 +1,14 @@
-# cPanel deployment
+# cPanel deployment — Invoice 1.7.3
 
-For the unified development + cPanel package, follow [`docs/CPANEL-DEPLOYMENT.md`](docs/CPANEL-DEPLOYMENT.md).
-
-- Back up application files and the database before every upgrade.
-- Fresh install: use `install.php` only with a new, empty database.
-- Existing installation: preserve the real config and uploads, replace only the files listed for the matching upgrade path, then run only the documented migration for that path.
-- Never import `sql/schema.sql` into a database that already contains data.
-- The 1.5.1 to 1.5.2 upgrade requires no database migration.
+This release adds an optional starter catalog SQL seed only. No application files, schema, or migration are changed. Back up the database, then import `sql/seeds/iran_it_catalog_seed.sql` using phpMyAdmin. Do not import `sql/schema.sql` on an existing installation. The seed uses `INSERT IGNORE` and unique SKU values to avoid duplicates on repeated imports. Preserve all existing configuration and uploads. See `docs/CPANEL-DEPLOYMENT.md` and `docs/IRAN-CATALOG-SOURCES.md`.
 
 
-## Upgrade 1.6.1 → 1.7.0
+## ارتقا به 1.7.3
 
-No database migration is required. Back up files and database, then replace `public/app.php`, `assets/app.css`, `sw.js`, `manifest.webmanifest`, and the documentation files. Preserve real config files and `uploads/`. Do not import `sql/schema.sql`. Verify the Reports page, date range filter, CSV export, and browser print after deployment. The PWA cache namespace is now `invoice-static-v4`.
+از نسخه 1.7.1 بکاپ فایل‌ها و دیتابیس تهیه کنید، سپس فایل‌های بسته 1.7.2 را جایگزین کنید. پوشه config و uploads و فایل تنظیمات خصوصی را بازنویسی نکنید. این نسخه هیچ Migration یا SQL ندارد. پس از جایگزینی، صفحه ثبت سند را با بارگذاری مجدد کامل باز کنید تا فایل‌های CSS و JavaScript نسخه جدید دریافت شوند.
+
+
+## مدیریت شماره نسخه در انتشارهای بعدی
+
+شماره نسخه فقط در `config/version.php` تعریف شده است. برای انتشار بعدی، مقدار `version` را در همین فایل تغییر دهید؛ نسخه نمایش‌داده‌شده در پنل، Cache Busting فایل‌های CSS/JavaScript و نام Cache سرویس‌ورکر به‌صورت خودکار از آن استفاده می‌کنند. از جست‌وجو و جایگزینی شماره نسخه در فایل‌های متعدد خودداری کنید. پس از تغییر نسخه، `CHANGELOG.md` و README را نیز با شرح تغییرات انتشار به‌روزرسانی کنید.
+

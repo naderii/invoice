@@ -8,6 +8,8 @@ declare(strict_types=1);
 */
 
 $privateDir = getenv('INVOICE_APP_PRIVATE') ?: dirname(__DIR__);
+$invoiceVersionInfo = require $privateDir . '/config/version.php';
+$GLOBALS['invoice_version_info'] = $invoiceVersionInfo;
 require_once $privateDir . '/config/load.php';
 
 try {
@@ -87,6 +89,13 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 function app_private_dir(): string
 {
     return getenv('INVOICE_APP_PRIVATE') ?: dirname(__DIR__);
+}
+
+
+function app_version(): string
+{
+    $info = $GLOBALS['invoice_version_info'] ?? [];
+    return is_array($info) ? (string)($info['version'] ?? '0.0.0') : '0.0.0';
 }
 
 function app_config(): array

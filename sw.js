@@ -2,13 +2,14 @@
 
 // Keep this cache namespace private to the invoice application. Never delete
 // Cache Storage entries owned by other applications on the same origin.
-const CACHE_NAME = 'invoice-static-v4';
+const APP_VERSION = new URL(self.location.href).searchParams.get('v') || '0.0.0';
+const CACHE_NAME = `invoice-static-${APP_VERSION}`;
 const STATIC_ASSETS = [
   './offline.html',
-  './assets/app.css?v=1.7.0',
+  `./assets/app.css?v=${APP_VERSION}`,
   './assets/doc.css?v=1.5.0',
-  './assets/mobile.css?v=1.7.0',
-  './assets/js/pwa.js?v=1.7.0',
+  `./assets/mobile.css?v=${APP_VERSION}`,
+  `./assets/js/pwa.js?v=${APP_VERSION}`,
   './assets/fonts/Vazirmatn-var.woff2',
   './assets/pwa/icon-192.png',
   './assets/pwa/icon-512.png',
