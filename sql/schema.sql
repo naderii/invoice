@@ -1,4 +1,4 @@
--- Invoice Core v1.2.0 schema. MySQL 8 / MariaDB 10.5+, InnoDB, utf8mb4.
+-- Invoice Core v1.4.0 schema. MySQL 8 / MariaDB 10.5+, InnoDB, utf8mb4.
 SET NAMES utf8mb4;
 
 CREATE TABLE customers (
@@ -44,13 +44,13 @@ CREATE TABLE invoice_sequences (
     jalali_year SMALLINT UNSIGNED NOT NULL,
     last_seq INT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (doc_type, jalali_year),
-    CONSTRAINT chk_sequence_type CHECK (doc_type IN ('INV','PRO')),
+    CONSTRAINT chk_sequence_type CHECK (doc_type IN ('INV','PRO','OFF')),
     CONSTRAINT chk_sequence_range CHECK (last_seq <= 999999)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE invoices (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    doc_type ENUM('INV','PRO') NOT NULL,
+    doc_type ENUM('INV','PRO','OFF') NOT NULL,
     number VARCHAR(20) NULL,
     customer_id BIGINT UNSIGNED NOT NULL,
     source_proforma_id BIGINT UNSIGNED NULL,

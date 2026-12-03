@@ -4,14 +4,14 @@ declare(strict_types=1);
 namespace Invoice;
 
 /**
- * Document numbering: INV-1405-000001 / PRO-1405-000001
+ * Document numbering: INV-1405-000001 / PRO-1405-000001 / OFF-1405-000001
  * Jalali year is calculated in Asia/Tehran timezone.
  */
 final class DocumentNumber
 {
     public static function format(string $type, int $jalaliYear, int $sequence): string
     {
-        if (!in_array($type, ['INV', 'PRO'], true)) {
+        if (!in_array($type, ['INV', 'PRO', 'OFF'], true)) {
             throw new \InvalidArgumentException('Unknown document type.');
         }
         if ($jalaliYear < 1300 || $jalaliYear > 1999 || $sequence < 1 || $sequence > 999999) {

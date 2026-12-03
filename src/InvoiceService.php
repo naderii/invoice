@@ -161,7 +161,7 @@ final class InvoiceService
 
     public function createDraft(int $customerId, array $lines, int $globalDiscount = 0, int $extraCost = 0, string $type = 'INV', ?string $notes = null): int
     {
-        if (!in_array($type, ['INV','PRO'], true)) throw new InvoiceValidationException('نوع سند نامعتبر است.');
+        if (!in_array($type, ['INV','PRO','OFF'], true)) throw new InvoiceValidationException('نوع سند نامعتبر است.');
         $calc = (new InvoiceCalculator())->calculate($lines, $globalDiscount, $extraCost);
         return $this->tx(function () use ($customerId,$lines,$calc,$type,$notes) {
             $this->lockCustomer($customerId);

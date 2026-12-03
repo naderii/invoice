@@ -74,3 +74,19 @@
 - PHP syntax check passed for `public/app.php` and `src/InvoiceService.php`.
 - Existing calculation/core test suite: 66 passed, 0 failed.
 - Database integration tests against the live cPanel database have not been run.
+
+## [1.4.0] - 2026-12-03
+
+### Added
+- Added `OFF` as a separate unofficial invoice type with its own `OFF-YYYY-XXXXXX` numbering sequence.
+- Added three selectable print layouts: classic, modern, and minimal.
+- Added a clear unofficial-document notice on print/PDF output.
+- Added a unified cPanel deployment guide and a one-time SQL migration from 1.3.0.
+
+### Mobile
+- Improved touch targets, line-item entry layout, and invoice detail layout on narrow screens.
+- Kept the application browser-based and responsive; no external CDN or native app dependency was added.
+
+### Financial safeguards
+- Unofficial invoices cannot use the existing payment workflow. Existing official invoice and proforma behavior remains unchanged.
+- Existing invoice rows and sequence counters are preserved by the migration.
