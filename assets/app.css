@@ -174,3 +174,19 @@ tbody tr:hover td{background:#fafcff}
   .main{padding:0}
   .doc-stage{background:none;padding:0;border-radius:0;overflow:visible}
 }
+
+/* ---------- Financial reports 1.7.0 ---------- */
+.report-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto auto;gap:12px;align-items:end}
+.report-filter label{min-width:0}
+.report-kpis{margin-top:16px}
+.report-kpis small{color:var(--muted);font-size:11px}
+.report-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.month-bars{display:flex;flex-direction:column;gap:13px}
+.month-row{display:grid;grid-template-columns:82px minmax(50px,1fr) minmax(90px,auto);align-items:center;gap:10px;font-size:12px}
+.month-row>span{color:var(--muted);direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.month-row>b{font-size:12px;text-align:left;font-variant-numeric:tabular-nums}
+.bar-track{height:12px;border-radius:99px;background:#edf1f7;overflow:hidden}
+.bar-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#3158c9,#7391f0)}
+@media(max-width:900px){.report-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.report-filter .btn{width:100%}}
+@media(max-width:720px){.report-columns{grid-template-columns:1fr}.report-filter{grid-template-columns:1fr 1fr}.report-filter button,.report-filter a{grid-column:span 1}.month-row{grid-template-columns:70px minmax(35px,1fr) minmax(78px,auto);gap:7px}.month-row>b{font-size:11px}}
+@media print{.report-filter,.report-filter+ .muted,.report-kpis,.report-columns,.notice{break-inside:avoid}.report-filter{display:none!important}.report-columns{grid-template-columns:1fr 1fr}.card{box-shadow:none}}
