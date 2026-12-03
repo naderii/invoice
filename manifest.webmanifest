@@ -1,0 +1,37 @@
+{
+  "name": "سامانه صدور فاکتور",
+  "short_name": "فاکتور",
+  "description": "مدیریت مشتریان، فاکتورها و اسناد فروش",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./app.php",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#172554",
+  "icons": [
+    {
+      "src": "assets/pwa/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/pwa/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/pwa/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

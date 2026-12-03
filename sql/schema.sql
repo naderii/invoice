@@ -10,10 +10,37 @@ CREATE TABLE customers (
     address TEXT NULL,
     postal_code VARCHAR(20) NULL,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    customer_type VARCHAR(12) NOT NULL DEFAULT 'individual',
+    company_name VARCHAR(190) NULL,
+    registration_number VARCHAR(40) NULL,
+    economic_code VARCHAR(30) NULL,
+    contact_person VARCHAR(190) NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NULL,
     INDEX idx_customers_mobile (mobile),
-    INDEX idx_customers_name (name)
+    INDEX idx_customers_name (name),
+    INDEX idx_customers_type (customer_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE catalog_items (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    item_type ENUM('product','service') NOT NULL,
+    name VARCHAR(190) NOT NULL,
+    sku VARCHAR(50) NULL,
+    category VARCHAR(100) NULL,
+    unit VARCHAR(30) NOT NULL DEFAULT 'عدد',
+    purchase_price BIGINT NOT NULL DEFAULT 0,
+    sale_price BIGINT NOT NULL DEFAULT 0,
+    stock_quantity DECIMAL(14,3) NOT NULL DEFAULT 0,
+    min_stock DECIMAL(14,3) NOT NULL DEFAULT 0,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NULL,
+    UNIQUE KEY uq_catalog_sku (sku),
+    INDEX idx_catalog_type_active (item_type,is_active),
+    INDEX idx_catalog_name (name),
+    CONSTRAINT chk_catalog_prices CHECK (purchase_price >= 0 AND sale_price >= 0),
+    CONSTRAINT chk_catalog_stock CHECK (stock_quantity >= 0 AND min_stock >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE company_profile (
