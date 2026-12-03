@@ -193,3 +193,10 @@ tbody tr:hover td{background:#fafcff}
 
 /* Smart searchable selectors for invoice entry */
 .smart-combo{position:relative;width:100%;min-width:0}.smart-combo input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line,#dce3ed);border-radius:10px;background:var(--surface,#fff);color:inherit;font:inherit;box-sizing:border-box}.smart-combo input:focus{outline:2px solid rgba(49,88,201,.18);border-color:#3158c9}.smart-combo-source{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;inset-inline-start:-10000px!important}.smart-combo-list{position:absolute;z-index:1000;inset-inline:0;top:calc(100% + 5px);max-height:260px;overflow:auto;background:#fff;color:#172033;border:1px solid #dce3ed;border-radius:12px;box-shadow:0 12px 30px rgba(20,35,60,.16);padding:5px}.smart-combo-option{display:block;width:100%;border:0;background:transparent;color:inherit;text-align:right;padding:11px 12px;border-radius:8px;font:inherit;cursor:pointer}.smart-combo-option:hover,.smart-combo-option:focus{background:#edf3ff;outline:0}.smart-combo-empty{padding:12px;color:#667085;font-size:13px}
+
+/* Keyboard-first interaction 1.7.4 */
+:where(input,select,textarea,button,a,[tabindex]):focus-visible,.keyboard-focused{outline:2px solid #3158c9!important;outline-offset:2px!important;box-shadow:0 0 0 3px rgba(49,88,201,.12)}
+.keyboard-hint{margin-top:8px;padding:8px 10px;border:1px dashed #b9c9ed;border-radius:9px;background:#f5f8ff;color:#344b79;font-size:12px;line-height:1.9}
+.smart-combo-option.active{background:#e8efff;outline:2px solid rgba(49,88,201,.28)}
+.smart-combo-option[aria-selected="true"]{font-weight:700}
+@media(prefers-reduced-motion:no-preference){.smart-combo-option{transition:background .12s ease}}

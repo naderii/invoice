@@ -6,6 +6,6 @@ declare(strict_types=1);
  * Update this file only when preparing a new release.
  */
 return [
-    'version' => '1.7.3',
-    'release' => 'مدیریت متمرکز نسخه و دارایی‌ها',
+    'version' => '1.7.4',
+    'release' => 'بهبود کاربری با صفحه‌کلید',
 ];
