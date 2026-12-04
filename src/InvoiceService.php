@@ -15,11 +15,39 @@ final class InvoiceService
         $this->db->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
     }
 
+    /** Retry only transactions that the database explicitly reports as deadlocked or timed out.
+     * The callback must contain database work only; all financial writes remain inside one transaction.
+     */
     private function tx(callable $fn): mixed
     {
-        $this->db->beginTransaction();
-        try { $result = $fn(); $this->db->commit(); return $result; }
-        catch (\Throwable $e) { if ($this->db->inTransaction()) $this->db->rollBack(); throw $e; }
+        $maxAttempts = 3;
+        for ($attempt = 1; ; $attempt++) {
+            $this->db->beginTransaction();
+            try {
+                $result = $fn();
+                $this->db->commit();
+                return $result;
+            } catch (\Throwable $e) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                if (!$this->isRetryableTransactionError($e) || $attempt >= $maxAttempts) {
+                    throw $e;
+                }
+                // Small bounded jitter prevents synchronized requests from repeatedly colliding.
+                usleep((50_000 * $attempt) + random_int(0, 25_000));
+            }
+        }
+    }
+
+    private function isRetryableTransactionError(\Throwable $error): bool
+    {
+        if (!$error instanceof PDOException) {
+            return false;
+        }
+        $sqlState = (string)($error->errorInfo[0] ?? $error->getCode());
+        $driverCode = (int)($error->errorInfo[1] ?? 0);
+        return $sqlState === '40001' || in_array($driverCode, [1205, 1213], true);
     }
 
     private function normalizeMethod(string $method): string
@@ -85,11 +113,17 @@ final class InvoiceService
         return $row;
     }
 
-    private function lockCustomer(int $id): void
+    /** Lock an existing customer. Inactive customers remain valid for historical financial operations. */
+    private function lockCustomer(int $id, bool $requireActive = false): void
     {
-        $st = $this->db->prepare('SELECT id FROM customers WHERE id=? AND is_active=1 FOR UPDATE');
+        $st = $this->db->prepare('SELECT id,is_active FROM customers WHERE id=? FOR UPDATE');
         $st->execute([$id]);
-        if (!$st->fetchColumn()) throw new InvoiceValidationException('مشتری پیدا نشد یا غیرفعال است.');
+        $customer = $st->fetch();
+        if (!$customer || ($requireActive && (int)$customer['is_active'] !== 1)) {
+            throw new InvoiceValidationException($requireActive
+                ? 'مشتری پیدا نشد یا غیرفعال است.'
+                : 'مشتری پیدا نشد.');
+        }
     }
 
     private function sum(string $sql, array $params = []): int
@@ -162,10 +196,13 @@ final class InvoiceService
     public function createDraft(int $customerId, array $lines, int $globalDiscount = 0, int $extraCost = 0, string $type = 'INV', ?string $notes = null): int
     {
         if (!in_array($type, ['INV','PRO','OFF'], true)) throw new InvoiceValidationException('نوع سند نامعتبر است.');
-        $calc = (new InvoiceCalculator())->calculate($lines, $globalDiscount, $extraCost);
+        // Unofficial documents must never carry tax, even when created through the API.
+        $calculator = new InvoiceCalculator();
+        $lines = $calculator->normalizeLinesForDocumentType($lines, $type);
+        $calc = $calculator->calculate($lines, $globalDiscount, $extraCost);
         return $this->tx(function () use ($customerId,$lines,$calc,$type,$notes) {
-            $this->lockCustomer($customerId);
-            $st = $this->db->prepare('SELECT id,name,mobile,national_id,email,address,postal_code FROM customers WHERE id=?');
+            $this->lockCustomer($customerId, true);
+            $st = $this->db->prepare('SELECT id,name,mobile,national_id,email,address,postal_code,customer_type,company_name,registration_number,economic_code,contact_person FROM customers WHERE id=?');
             $st->execute([$customerId]); $customer = $st->fetch();
             $snapshot = json_encode($customer, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             $t = $calc['totals'];
@@ -180,10 +217,13 @@ final class InvoiceService
 
     public function updateDraft(int $id, array $lines, int $globalDiscount = 0, int $extraCost = 0, ?string $notes = null): void
     {
-        $calc = (new InvoiceCalculator())->calculate($lines,$globalDiscount,$extraCost);
-        $this->tx(function () use ($id,$lines,$calc,$notes) {
+        $this->tx(function () use ($id,$lines,$globalDiscount,$extraCost,$notes) {
             $inv = $this->lockInvoice($id);
             if ($inv['state'] !== 'draft') throw new InvoiceValidationException('فقط پیش‌نویس قابل ویرایش است.');
+            // Enforce document invariants in the domain layer, not only in the browser form.
+            $calculator = new InvoiceCalculator();
+            $lines = $calculator->normalizeLinesForDocumentType($lines, (string)$inv['doc_type']);
+            $calc = $calculator->calculate($lines,$globalDiscount,$extraCost);
             $t = $calc['totals'];
             $this->db->prepare('UPDATE invoices SET global_discount=?,extra_cost=?,sum_net=?,sum_after_discount=?,sum_tax=?,grand_total=?,notes=?,updated_at=? WHERE id=?')
                 ->execute([$t['global_discount'],$t['extra_cost'],$t['sum_net'],$t['sum_after_discount'],$t['sum_tax'],$t['grand_total'],$notes,$this->now(),$id]);
@@ -361,12 +401,16 @@ final class InvoiceService
      * Cancel invoice. $settlements = [payment_id => ['refund'=>int,'credit'=>int]].
      * Each active allocation must be settled exactly; mixed cash refund + customer credit is supported.
      */
-    public function cancel(int $id, string $reason, array $settlements = []): void
+    public function cancel(int $id, string $reason, array $settlements = [], ?string $idempotencyKey = null): void
     {
         $reason = $this->validateReason($reason, 'دلیل ابطال');
         if ($reason === '') throw new InvoiceValidationException('دلیل ابطال الزامی است.');
-        $this->tx(function () use ($id,$reason,$settlements) {
+        // Cancellation is a financial operation: require a stable request key so a browser
+        // retry or double-submit cannot create a second settlement attempt.
+        $idempotencyKey = $this->validateIdempotencyKey($idempotencyKey);
+        $this->tx(function () use ($id,$reason,$settlements,$idempotencyKey) {
             $inv=$this->lockInvoice($id);
+            $this->claimFinancialRequest($idempotencyKey, 'cancel_invoice', $id, 0);
             if ($inv['state']!=='issued') throw new InvoiceValidationException('فقط فاکتور صادرشده قابل ابطال است.');
             $this->lockCustomer((int)$inv['customer_id']);
             $usedBeforeCancel=$this->creditUsedOnInvoice($id);

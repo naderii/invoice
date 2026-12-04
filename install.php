@@ -217,8 +217,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         ]);
 
         $serverVersion = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
-        if (stripos($serverVersion, 'mariadb') !== false || !preg_match('/^8\./', $serverVersion)) {
-            fail_install('این بسته برای MySQL نسخه 8.0 یا بالاتر آماده شده است. نسخه شناسایی‌شده: ' . $serverVersion);
+        $isMariaDb = stripos($serverVersion, 'mariadb') !== false;
+        $versionMatch = [];
+        if ($isMariaDb) {
+            preg_match('/([0-9]+\.[0-9]+\.[0-9]+)-MariaDB/i', $serverVersion, $versionMatch);
+            $minimumVersion = '10.5.0';
+            $engineLabel = 'MariaDB 10.5 یا بالاتر';
+        } else {
+            preg_match('/^([0-9]+\.[0-9]+\.[0-9]+)/', $serverVersion, $versionMatch);
+            $minimumVersion = '8.0.16'; // CHECK constraints are enforced from MySQL 8.0.16.
+            $engineLabel = 'MySQL 8.0.16 یا بالاتر';
+        }
+        if (empty($versionMatch[1]) || version_compare($versionMatch[1], $minimumVersion, '<')) {
+            fail_install('نسخه دیتابیس پشتیبانی نمی‌شود؛ حداقل نسخه موردنیاز ' . $engineLabel . ' است. نسخه شناسایی‌شده: ' . $serverVersion);
         }
 
         $schema = (string) file_get_contents(SCHEMA_FILE);
@@ -304,7 +315,7 @@ if ($success) {
 }
 
 $disabled = !$isHttps;
-$content = '<p class="muted">نصب امن یک‌باره برای PHP 8.3 و MySQL 8. این نصب‌کننده فقط دیتابیس خالی را می‌پذیرد و هیچ جدول یا اطلاعات موجودی را حذف نمی‌کند.</p>';
+$content = '<p class="muted">نصب امن یک‌باره برای PHP 8.3 و MySQL 8.0.16+ یا MariaDB 10.5+. این نصب‌کننده فقط دیتابیس خالی را می‌پذیرد و هیچ جدول یا اطلاعات موجودی را حذف نمی‌کند.</p>';
 if (!$isHttps) $content .= '<div class="notice error">این صفحه با HTTP باز شده است. ابتدا SSL دامنه را فعال کنید و سپس از آدرس HTTPS استفاده کنید. ارسال اطلاعات روی HTTP غیرفعال است.</div>';
 if ($error !== '') $content .= '<div class="notice error">' . esc($error) . '</div>';
 $content .= '<form method="post" autocomplete="off">';

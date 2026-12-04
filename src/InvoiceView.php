@@ -77,6 +77,12 @@ final class InvoiceView
         $title = $type === 'PRO' ? 'پیش‌فاکتور فروش' : ($type === 'OFF' ? 'فاکتور فروش (غیررسمی)' : 'فاکتور رسمی فروش');
         $grand = (int)$inv['grand_total'];
         $afterDiscount = (int)$inv['sum_net'] - (int)$inv['global_discount'];
+        // Invoice snapshots may predate current upload validation. Only render
+        // application-managed raster logos; never trust an arbitrary stored URL/path.
+        $logoPath = (string)($seller['logo_path'] ?? '');
+        $sellerLogo = preg_match('~\Auploads/company/[a-f0-9]{40}\.(?:png|jpg|webp)\z~i', $logoPath)
+            ? $logoPath
+            : '';
 
         ob_start();
         ?>
@@ -87,8 +93,8 @@ final class InvoiceView
 
   <header class="doc-head">
     <div class="doc-brand">
-<?php if (!empty($seller['logo_path'])): ?>
-      <div class="doc-logo"><img src="<?= self::e($seller['logo_path']) ?>" alt="لوگوی فروشنده"></div>
+<?php if ($sellerLogo !== ''): ?>
+      <div class="doc-logo"><img src="<?= self::e($sellerLogo) ?>" alt="لوگوی فروشنده"></div>
 <?php endif ?>
       <div class="doc-brand-text">
         <div class="doc-seller-name"><?= self::e($seller['company_name'] ?? $seller['name'] ?? '') ?></div>
@@ -144,11 +150,11 @@ final class InvoiceView
 
   <table class="doc-items">
     <colgroup>
-      <col class="c-row"><col class="c-desc"><col class="c-qty"><col class="c-money"><col class="c-money"><col class="c-money"><col class="c-money">
+      <col class="c-row"><col class="c-desc"><col class="c-qty"><col class="c-money"><col class="c-money"><col class="c-money"><?php if ($type !== "OFF"): ?><col class="c-money"><?php endif ?>
     </colgroup>
     <thead>
       <tr>
-        <th>ردیف</th><th>شرح کالا / خدمت</th><th>تعداد</th><th>قیمت واحد</th><th>تخفیف</th><th>مالیات</th><th>مبلغ نهایی</th>
+        <th>ردیف</th><th>شرح کالا / خدمت</th><th>تعداد</th><th>قیمت واحد</th><th>تخفیف</th><?php if ($type !== "OFF"): ?><th>مالیات</th><?php endif ?><th>مبلغ نهایی</th>
       </tr>
     </thead>
     <tbody>
@@ -159,7 +165,7 @@ final class InvoiceView
         <td class="t-qty" data-label="تعداد"><?= self::qty((int)$r['quantity_milli']) ?></td>
         <td class="t-money" data-label="قیمت واحد"><?= self::money($r['unit_price']) ?></td>
         <td class="t-money" data-label="تخفیف"><?= self::money((int)$r['line_discount'] + (int)$r['global_discount_share']) ?></td>
-        <td class="t-money" data-label="مالیات"><?= self::money($r['tax']) ?></td>
+        <?php if ($type !== "OFF"): ?><td class="t-money" data-label="مالیات"><?= self::money($r['tax']) ?></td><?php endif ?>
         <td class="t-money t-total" data-label="مبلغ نهایی"><?= self::money($r['total']) ?></td>
       </tr>
 <?php endforeach ?>
@@ -180,7 +186,7 @@ final class InvoiceView
       <tr><th>تخفیف کلی</th><td><?= self::money($inv['global_discount']) ?></td></tr>
       <tr><th>جمع پس از تخفیف</th><td><?= self::money($afterDiscount) ?></td></tr>
 <?php endif ?>
-      <tr><th>مالیات</th><td><?= self::money($inv['sum_tax']) ?></td></tr>
+      <?php if ($type !== "OFF"): ?><tr><th>مالیات</th><td><?= self::money($inv['sum_tax']) ?></td></tr><?php endif ?>
 <?php if ((int)$inv['extra_cost'] > 0): ?>
       <tr><th>هزینه جانبی</th><td><?= self::money($inv['extra_cost']) ?></td></tr>
 <?php endif ?>

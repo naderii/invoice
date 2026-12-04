@@ -6,7 +6,7 @@ namespace Invoice;
 /** Exact non-negative integer arithmetic for Toman. No float operations. */
 final class Money
 {
-    public const MAX_UNIT_PRICE = 9_000_000_000;
+    public const MAX_UNIT_PRICE = 9_000_000_000_000; // 9 trillion Toman per unit; safely above high-value server/network equipment.
     public const MAX_QUANTITY_MILLI = 999_999_999;
     public const MIN_QUANTITY_MILLI = 1;
     public const MAX_AMOUNT = 9_000_000_000_000_000;
@@ -127,6 +127,29 @@ final class Money
         return (int)$milli;
     }
 
+    /** Parse non-negative inventory quantities into exact thousandths for DECIMAL(14,3). */
+    public static function parseStockMilli(string $value, string $label = 'موجودی'): int
+    {
+        $value = str_replace('٫', '.', trim(self::normalizeDigits($value)));
+        if (!preg_match('/^(\d+)(?:\.(\d{1,3}))?$/', $value, $m)) {
+            throw new InvoiceValidationException($label . ' باید عدد غیرمنفی با حداکثر سه رقم اعشار باشد.');
+        }
+        $milli = self::norm($m[1] . str_pad($m[2] ?? '', 3, '0'));
+        // DECIMAL(14,3) permits at most 11 integer digits.
+        if (self::bccomp($milli, '99999999999999') > 0) {
+            throw new InvoiceValidationException($label . ' از محدوده مجاز بیشتر است.');
+        }
+        return self::toInt($milli);
+    }
+
+    public static function formatMilliDecimal(int $milli): string
+    {
+        if ($milli < 0) throw new \InvalidArgumentException('Negative quantity is not supported.');
+        $whole = intdiv($milli, 1000);
+        $fraction = $milli % 1000;
+        return $fraction === 0 ? (string)$whole : $whole . '.' . rtrim(str_pad((string)$fraction, 3, '0', STR_PAD_LEFT), '0');
+    }
+
     /** Parse a percentage such as 10, 10.5 or Persian ۱۰٫۵ into basis points. */
     public static function parseTaxRateBp(string $value): int
     {
@@ -149,10 +172,29 @@ final class Money
     public static function parseAmount(mixed $value, string $label = 'مبلغ'): int
     {
         if (is_int($value)) $s = (string)$value;
-        elseif (is_string($value)) $s = trim(self::normalizeDigits($value));
+        elseif (is_string($value)) {
+            $s = trim(self::normalizeDigits($value));
+            // Accept correctly grouped thousands separators when users paste formatted amounts.
+            if (str_contains($s, ',') || str_contains($s, '٬')) {
+                if (!preg_match('/^\d{1,3}(?:[,٬]\d{3})+$/u', $s)) {
+                    throw new InvoiceValidationException("$label باید عدد صحیح و غیرمنفی باشد.");
+                }
+                $s = str_replace([',', '٬'], '', $s);
+            }
+        }
         else throw new InvoiceValidationException("$label نامعتبر است.");
         if (!preg_match('/^\d+$/', $s)) throw new InvoiceValidationException("$label باید عدد صحیح و غیرمنفی باشد.");
         return self::assertAmount(self::norm($s), $label);
+    }
+
+    /** Parse a per-unit price with the lower business ceiling used by catalog and invoice rows. */
+    public static function parseUnitPrice(mixed $value, string $label = 'قیمت واحد'): int
+    {
+        $amount = self::parseAmount($value, $label);
+        if ($amount > self::MAX_UNIT_PRICE) {
+            throw new InvoiceValidationException("$label از سقف مجاز ۹ تریلیون تومان بیشتر است.");
+        }
+        return $amount;
     }
 
     public static function toInt(string $v): int

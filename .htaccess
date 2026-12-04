@@ -1,7 +1,8 @@
-Options -Indexes
+Options -Indexes -ExecCGI
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^(config|src|sql|tests|bin)(/|$) - [F,L,NC]
+    RewriteRule ^uploads/.*\.(php[0-9]*|phtml|phar|pht)(/|$) - [F,L,NC]
     RewriteRule ^public(/|$) - [F,L,NC]
 </IfModule>
 
@@ -16,7 +17,7 @@ Options -Indexes
 </FilesMatch>
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
-    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-Frame-Options "DENY"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 <IfModule mod_setenvif.c>

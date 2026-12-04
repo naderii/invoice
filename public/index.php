@@ -93,7 +93,7 @@ try {
             $name=trim((string)($input['name']??''));
             if ($name==='' || invoice_text_length($name)>190) throw new InvoiceValidationException('نام مشتری الزامی است و حداکثر ۱۹۰ نویسه دارد.');
             $mobile=trim((string)($input['mobile']??'')); $nationalId=trim((string)($input['national_id']??'')); $email=trim((string)($input['email']??''));
-            if (invoice_text_length($mobile)>30 || invoice_text_length($nationalId)>20 || invoice_text_length($email)>190 || invoice_text_length((string)($input['postal_code']??''))>20) throw new InvoiceValidationException('یکی از اطلاعات مشتری بیش از حد مجاز طولانی است.');
+            if (invoice_text_length($mobile)>30 || invoice_text_length($nationalId)>20 || invoice_text_length($email)>190 || invoice_text_length((string)($input['postal_code']??''))>20 || invoice_text_length(trim((string)($input['address']??'')))>2000) throw new InvoiceValidationException('یکی از اطلاعات مشتری بیش از حد مجاز طولانی است.');
             if ($email!=='' && !filter_var($email,FILTER_VALIDATE_EMAIL)) throw new InvoiceValidationException('ایمیل مشتری معتبر نیست.');
             $db->beginTransaction();
             try {

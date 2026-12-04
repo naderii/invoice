@@ -8,6 +8,17 @@ return [
     'db_user' => 'YOUR_CPANEL_DB_USER',
     'db_pass' => 'YOUR_LONG_DATABASE_PASSWORD',
     'api_token' => '', // Leave empty to keep API disabled; otherwise use 64 hex chars from random_bytes(32).
+    'app_url' => 'https://factore.parsysnet.ir',
+    'sms' => [
+        'username' => '', // MeliPayamak panel username
+        'api_key' => '', // API key from panel; never use account password
+        'sender' => '', // Dedicated sender number for normal invoice-link messages
+        'otp_sender' => '', // Dedicated sender number enabled for OTP
+        'share_mode' => 'pattern', // text or pattern
+        'share_pattern_id' => 0, // Approved pattern ID when share_mode=pattern
+        'share_pattern_args' => ['{invoice_number}', '{link}'], // Match approved pattern variable order
+        'share_link_approved' => false, // Enable only after MeliPayamak confirms dynamic links are accepted
+    ],
     'seller' => [
         'name' => 'نام فروشنده',
         'national_id' => '',

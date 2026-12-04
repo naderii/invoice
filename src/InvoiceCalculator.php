@@ -13,10 +13,28 @@ final class InvoiceCalculator
         return $count === false ? strlen($value) : $count;
     }
 
+    /** Apply document-level invariants before calculation or persistence. */
+    public function normalizeLinesForDocumentType(array $lines, string $documentType): array
+    {
+        if (!in_array($documentType, ['INV', 'PRO', 'OFF'], true)) {
+            throw new InvoiceValidationException('نوع سند نامعتبر است.');
+        }
+        if ($documentType === 'OFF') {
+            foreach ($lines as &$line) {
+                if (is_array($line)) {
+                    $line['taxable'] = false;
+                    $line['tax_rate_bp'] = 0;
+                }
+            }
+            unset($line);
+        }
+        return $lines;
+    }
+
     public function calculate(array $lines, int $globalDiscount = 0, int $extraCost = 0): array
     {
         if ($lines === []) throw new InvoiceValidationException('فاکتور باید حداقل یک ردیف داشته باشد.');
-        if (count($lines) > 500) throw new InvoiceValidationException('تعداد ردیف‌های فاکتور از سقف ۵۰۰ بیشتر است.');
+        if (count($lines) > 150) throw new InvoiceValidationException('تعداد ردیف‌های فاکتور نمی‌تواند بیشتر از ۱۵۰ باشد.');
         $globalDiscount = Money::parseAmount($globalDiscount, 'تخفیف کلی');
         $extraCost = Money::parseAmount($extraCost, 'هزینه جانبی');
         $rows = []; $sumNet = '0';
@@ -27,14 +45,14 @@ final class InvoiceCalculator
             }
             if (!is_string($line['quantity']) && !is_int($line['quantity'])) throw new InvoiceValidationException('تعداد باید به‌صورت رشته یا عدد صحیح ارسال شود.');
             $qtyMilli = Money::parseQuantityMilli((string)$line['quantity']);
-            $price = Money::parseAmount($line['unit_price'], 'قیمت واحد');
-            if ($price > Money::MAX_UNIT_PRICE) throw new InvoiceValidationException('قیمت واحد از سقف مجاز بیشتر است.');
+            $price = Money::parseUnitPrice($line['unit_price'], 'قیمت واحد');
             $discount = Money::parseAmount($line['line_discount'] ?? 0, 'تخفیف ردیف');
 
             $gross = Money::assertAmount(Money::roundDiv(Money::bcmul((string)$qtyMilli, (string)$price), '1000'), 'مبلغ ناخالص ردیف');
             if ($discount > $gross) throw new InvoiceValidationException('تخفیف ردیف نمی‌تواند بیشتر از مبلغ ناخالص باشد.');
             $net = $gross - $discount;
             $description = trim((string)($line['description'] ?? ''));
+            if ($description === '') throw new InvoiceValidationException('شرح ردیف ' . ($i+1) . ' الزامی است.');
             if (self::textLength($description) > 500) throw new InvoiceValidationException('عنوان ردیف از ۵۰۰ نویسه بیشتر است.');
             $sumNet = Money::bcadd($sumNet, (string)$net);
             Money::assertAmount($sumNet, 'جمع مبالغ خالص');

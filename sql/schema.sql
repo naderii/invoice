@@ -251,11 +251,15 @@ CREATE TABLE audit_logs (
 CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(60) NOT NULL UNIQUE,
+    full_name VARCHAR(120) NULL,
+    mobile VARCHAR(20) NULL,
     password_hash VARCHAR(255) NOT NULL,
-    role ENUM('admin') NOT NULL DEFAULT 'admin',
+    role VARCHAR(60) NOT NULL DEFAULT 'admin',
     is_active TINYINT(1) NOT NULL DEFAULT 1,
+    session_version INT UNSIGNED NOT NULL DEFAULT 1,
     last_login_at DATETIME NULL,
-    created_at DATETIME NOT NULL
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_users_mobile (mobile)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE login_attempts (
@@ -265,4 +269,72 @@ CREATE TABLE login_attempts (
     attempted_at DATETIME NOT NULL,
     INDEX idx_login_username_time (username_key, attempted_at),
     INDEX idx_login_ip_time (ip_key, attempted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE roles (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    slug VARCHAR(60) NOT NULL UNIQUE,
+    title VARCHAR(100) NOT NULL,
+    is_system TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE permissions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(80) NOT NULL UNIQUE,
+    title VARCHAR(120) NOT NULL,
+    group_name VARCHAR(60) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE role_permissions (
+    role_id BIGINT UNSIGNED NOT NULL,
+    permission_id BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY(role_id,permission_id),
+    CONSTRAINT fk_role_permissions_role FOREIGN KEY(role_id) REFERENCES roles(id) ON DELETE CASCADE,
+    CONSTRAINT fk_role_permissions_permission FOREIGN KEY(permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE password_reset_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    mobile VARCHAR(20) NOT NULL,
+    code_hash VARCHAR(255) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    used_at DATETIME NULL,
+    requested_ip_hash CHAR(64) NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_password_reset_user_time(user_id,created_at),
+    INDEX idx_password_reset_mobile_time(mobile,created_at),
+    CONSTRAINT fk_password_reset_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE sms_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_user_id BIGINT UNSIGNED NULL,
+    purpose VARCHAR(40) NOT NULL,
+    recipient_masked VARCHAR(24) NOT NULL,
+    provider_message_id VARCHAR(100) NULL,
+    status VARCHAR(24) NOT NULL,
+    error_code VARCHAR(60) NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_sms_logs_created(created_at),
+    INDEX idx_sms_logs_purpose(purpose,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE invoice_share_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    invoice_id BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    request_key CHAR(64) NULL,
+    expires_at DATETIME NULL,
+    revoked_at DATETIME NULL,
+    created_by BIGINT UNSIGNED NULL,
+    created_at DATETIME NOT NULL,
+    last_viewed_at DATETIME NULL,
+    view_count INT UNSIGNED NOT NULL DEFAULT 0,
+    UNIQUE KEY uq_invoice_share_request_key (request_key),
+    INDEX idx_invoice_share_invoice(invoice_id,revoked_at),
+    CONSTRAINT fk_invoice_share_invoice FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -6,7 +6,7 @@ function focusAt(list,index){if(!list.length)return;const el=list[Math.max(0,Mat
 document.addEventListener('keydown',function(e){const target=e.target;if(!(target instanceof HTMLElement))return;
 if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='n'){const form=target.closest('form');if(form&&form.id==='invoiceForm'&&typeof window.addLine==='function'){e.preventDefault();window.addLine();setTimeout(()=>{const rows=form.querySelectorAll('.line-row');const last=rows[rows.length-1];const next=last&&last.querySelector('.smart-combo input,select.catalog-picker');if(next)next.focus();},40);return;}}
 // Global shortcuts are deliberately limited to non-editing contexts.
-if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){const form=target.closest('form');if(form&&form.id==='invoiceForm'){e.preventDefault();const submit=form.querySelector('button[type="submit"],button:not([type])');if(submit)submit.focus();return;}}
+if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){const form=target.closest('form');if(form&&form.id==='invoiceForm'){e.preventDefault();if(form.reportValidity())form.requestSubmit();return;}}
 if(e.key!=='Enter'||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return;
 if(target.tagName==='TEXTAREA'){if(e.shiftKey)return;return;}
 if(target.matches('button,a,[type="submit"],[type="button"],[type="checkbox"],[type="radio"]'))return;

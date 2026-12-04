@@ -23,6 +23,16 @@ try {
 
 date_default_timezone_set($cfg['timezone'] ?? 'Asia/Tehran');
 
+// Security headers for all session-backed application endpoints.
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header("Content-Security-Policy: frame-ancestors 'none'");
+header('X-Permitted-Cross-Domain-Policies: none');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+
 
 /*
 |--------------------------------------------------------------------------
@@ -185,39 +195,65 @@ function check_csrf(): void
 |--------------------------------------------------------------------------
 */
 
+function destroy_invoice_session(): void
+{
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000,
+            'path' => $params['path'],
+            'secure' => (bool)($params['secure'] ?? false),
+            'httponly' => true,
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]);
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+}
+
 function require_login(bool $admin = true): void
 {
-    if (empty($_SESSION['uid'])) {
+    $userId = (int)($_SESSION['uid'] ?? 0);
+    if ($userId < 1) {
         header('Location: login.php');
         exit;
     }
 
-    if ($admin && ($_SESSION['role'] ?? '') !== 'admin') {
-        http_response_code(403);
-        exit('دسترسی غیرمجاز');
-    }
-
-    $last = (int)($_SESSION['last_activity'] ?? time());
-
-    if (time() - $last > 1800) {
-        $_SESSION = [];
-
-        if (ini_get('session.use_cookies')) {
-            $params = session_get_cookie_params();
-
-            setcookie(session_name(), '', [
-                'expires' => time() - 42000,
-                'path' => $params['path'],
-                'secure' => $params['secure'],
-                'httponly' => $params['httponly'],
-                'samesite' => $params['samesite'] ?? 'Lax',
-            ]);
-        }
-
-        session_destroy();
-
+    $last = (int)($_SESSION['last_activity'] ?? 0);
+    if ($last < 1 || time() - $last > 1800) {
+        destroy_invoice_session();
         header('Location: login.php?expired=1');
         exit;
+    }
+
+    // Re-check the account on every authenticated request. Disabling an account
+    // or changing its role must take effect immediately, not after session expiry.
+    $st = db()->prepare('SELECT username, role, is_active FROM users WHERE id=? LIMIT 1');
+    $st->execute([$userId]);
+    $account = $st->fetch();
+    if (!$account || (int)$account['is_active'] !== 1) {
+        destroy_invoice_session();
+        header('Location: login.php?disabled=1');
+        exit;
+    }
+
+    $_SESSION['username'] = (string)$account['username'];
+    $_SESSION['role'] = (string)$account['role'];
+    $versionQuery = db()->prepare('SELECT session_version,full_name FROM users WHERE id=? LIMIT 1');
+    $versionQuery->execute([$userId]);
+    $versionRow = $versionQuery->fetch(PDO::FETCH_ASSOC) ?: [];
+    $sessionVersion = (int)($versionRow['session_version'] ?? 0);
+    $_SESSION['full_name'] = (string)($versionRow['full_name'] ?? '');
+    if ($sessionVersion < 1 || (int)($_SESSION['session_version'] ?? 0) !== $sessionVersion) {
+        destroy_invoice_session();
+        header('Location: login.php?revoked=1');
+        exit;
+    }
+    if ($admin && $_SESSION['role'] !== 'admin') {
+        http_response_code(403);
+        exit('دسترسی غیرمجاز');
     }
 
     $_SESSION['last_activity'] = time();
