@@ -12,7 +12,8 @@ final class InvoiceShareHandler
             flash_set('تمام لینک‌های فعال این فاکتور لغو شدند.');go('app.php?page=invoice&id='.$invoiceId);
         }
 
-        $smsCfg=(array)($cfg['sms']??[]);
+        require_once app_private_dir() . '/src/Sms/SmsSettings.php';
+        $smsCfg=InvoiceSmsSettings::load($db, (array)($cfg['sms']??[]));
         if($action==='invoice_share_send' && empty($smsCfg['share_link_approved'])) throw new \Invoice\InvoiceValidationException('ارسال لینک هنوز فعال نشده است؛ ابتدا باید ملی‌پیامک امکان ارسال لینک در متن یا متغیر پترن را برای پنل شما تأیید کند. از گزینه ایجاد لینک می‌توانید لینک را جداگانه بسازید.');
         if($action==='invoice_share_send'){ $rate=$db->prepare("SELECT COUNT(*) FROM sms_logs WHERE actor_user_id=? AND purpose='invoice_share' AND status='sent' AND created_at>=DATE_SUB(NOW(),INTERVAL 1 HOUR)");$rate->execute([$actor]);if((int)$rate->fetchColumn()>=20)throw new \Invoice\InvoiceValidationException('محدودیت ارسال پیامک این کاربر در یک ساعت اخیر تکمیل شده است.'); }
         $rawRequestKey=(string)($_POST['idempotency_key']??'');

@@ -84,6 +84,66 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             }
             flash_set('اطلاعات فروشنده با موفقیت ذخیره شد. فاکتورهای جدید از این اطلاعات استفاده می‌کنند.'); go('app.php?page=settings');
         }
+        if ($action==='sms_settings_save') {
+            require_once app_private_dir() . '/src/Sms/SmsSettings.php';
+            $current = InvoiceSmsSettings::load($db, (array)(app_config()['sms'] ?? []));
+            InvoiceSmsSettings::save($db, $_POST, (string)($current['api_key'] ?? ''));
+            flash_set('تنظیمات پیامک با موفقیت ذخیره شد.');
+            go('app.php?page=system');
+        }
+        if ($action==='sms_test_send') {
+            require_once app_private_dir() . '/src/Sms/SmsSettings.php';
+            require_once app_private_dir() . '/src/Sms/MelipayamakClient.php';
+            $smsCfg = InvoiceSmsSettings::load($db, (array)(app_config()['sms'] ?? []));
+            $normalize = static function (string $v): string {
+                $v = strtr($v, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+                $v = preg_replace('/[\s\-()]+/u', '', $v) ?? '';
+                if (str_starts_with($v, '+98')) $v = '0' . substr($v, 3);
+                elseif (str_starts_with($v, '0098')) $v = '0' . substr($v, 4);
+                return $v;
+            };
+            $mobile = $normalize((string)($_POST['test_mobile'] ?? ''));
+            $mode = (string)($_POST['test_mode'] ?? 'text');
+            if (!preg_match('/\A09\d{9}\z/', $mobile)) {
+                throw new \Invoice\InvoiceValidationException('شماره موبایل تست باید ۱۱ رقم و با ۰۹ شروع شود.');
+            }
+            $rate = $db->prepare("SELECT COUNT(*) FROM sms_logs WHERE actor_user_id=? AND purpose='sms_test' AND status='sent' AND created_at>=DATE_SUB(NOW(), INTERVAL 1 HOUR)");
+            $rate->execute([$actor]);
+            if ((int)$rate->fetchColumn() >= 5) {
+                throw new \Invoice\InvoiceValidationException('محدودیت تست پیامک: حداکثر ۵ ارسال موفق در هر ساعت.');
+            }
+            $client = new InvoiceMelipayamakClient($smsCfg);
+            $masked = substr($mobile, 0, 3) . '*****' . substr($mobile, -3);
+            try {
+                if ($mode === 'otp') {
+                    if (!$client->configuredForOtp()) {
+                        throw new \Invoice\InvoiceValidationException('برای تست OTP ابتدا نام کاربری، API Key و خط OTP را ذخیره کنید.');
+                    }
+                    $code = random_int(100000, 999999);
+                    $messageId = $client->sendOtp($mobile, $code);
+                    $detail = 'OTP';
+                } else {
+                    if (!$client->configuredForText()) {
+                        throw new \Invoice\InvoiceValidationException('برای تست متنی ابتدا نام کاربری، API Key و خط ارسال عادی را ذخیره کنید.');
+                    }
+                    $text = 'پیامک آزمایشی سامانه فاکتور. اگر این پیام را دریافت کردید، اتصال ملی‌پیامک برقرار است.';
+                    $messageId = $client->sendText($mobile, $text);
+                    $detail = 'text';
+                }
+                $db->prepare("INSERT INTO sms_logs(actor_user_id,purpose,recipient_masked,provider_message_id,status,created_at) VALUES(?,'sms_test',?,?,'sent',NOW())")
+                    ->execute([$actor, $masked, $messageId]);
+                flash_set('پیامک آزمایشی (' . $detail . ') به ' . $masked . ' ارسال شد. شناسه: ' . $messageId);
+            } catch (\Invoice\InvoiceValidationException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                $providerCode = preg_match('/code ([0-9-]+)/', (string)$e->getMessage(), $m) ? $m[1] : 'provider_error';
+                $db->prepare("INSERT INTO sms_logs(actor_user_id,purpose,recipient_masked,status,error_code,created_at) VALUES(?,'sms_test',?,'failed',?,NOW())")
+                    ->execute([$actor, $masked, $providerCode]);
+                error_log('SMS test failed: ' . $e->getMessage());
+                throw new \Invoice\InvoiceValidationException('ارسال پیامک آزمایشی ناموفق بود (کد: ' . $providerCode . '). تنظیمات و اعتبار پنل را بررسی کنید.');
+            }
+            go('app.php?page=system');
+        }
         if ($action==='invoice_ajax_customer') {
             $name=trim((string)($_POST['name']??''));
             $mobile=trim((string)($_POST['mobile']??''));

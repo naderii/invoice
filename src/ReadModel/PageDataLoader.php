@@ -31,6 +31,7 @@ final class InvoicePageDataLoader
             'customers' => $this->customers($query),
             'catalog' => $this->catalog($query),
             'settings' => $this->settings(),
+            'system' => $this->system(),
             'users' => $this->users(),
             'new' => $this->invoiceQueries->newInvoice(),
             'edit' => $this->invoiceQueries->editInvoice($query),
@@ -53,6 +54,12 @@ final class InvoicePageDataLoader
     private function settings(): array
     {
         return ['sp' => $this->companyProfile];
+    }
+
+    private function system(): array
+    {
+        require_once app_private_dir() . '/src/Sms/SmsSettings.php';
+        return ['sms' => InvoiceSmsSettings::load($this->db, (array)($this->config['sms'] ?? []))];
     }
 
     private function users(): array

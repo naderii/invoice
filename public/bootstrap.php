@@ -228,9 +228,10 @@ function require_login(bool $admin = true): void
         exit;
     }
 
-    // Re-check the account on every authenticated request. Disabling an account
-    // or changing its role must take effect immediately, not after session expiry.
-    $st = db()->prepare('SELECT username, role, is_active FROM users WHERE id=? LIMIT 1');
+    // Re-check the account on every authenticated request (single query).
+    // Disabling an account or changing its role must take effect immediately,
+    // not after session expiry.
+    $st = db()->prepare('SELECT username, role, is_active, session_version, full_name FROM users WHERE id=? LIMIT 1');
     $st->execute([$userId]);
     $account = $st->fetch();
     if (!$account || (int)$account['is_active'] !== 1) {
@@ -241,11 +242,8 @@ function require_login(bool $admin = true): void
 
     $_SESSION['username'] = (string)$account['username'];
     $_SESSION['role'] = (string)$account['role'];
-    $versionQuery = db()->prepare('SELECT session_version,full_name FROM users WHERE id=? LIMIT 1');
-    $versionQuery->execute([$userId]);
-    $versionRow = $versionQuery->fetch(PDO::FETCH_ASSOC) ?: [];
-    $sessionVersion = (int)($versionRow['session_version'] ?? 0);
-    $_SESSION['full_name'] = (string)($versionRow['full_name'] ?? '');
+    $sessionVersion = (int)($account['session_version'] ?? 0);
+    $_SESSION['full_name'] = (string)($account['full_name'] ?? '');
     if ($sessionVersion < 1 || (int)($_SESSION['session_version'] ?? 0) !== $sessionVersion) {
         destroy_invoice_session();
         header('Location: login.php?revoked=1');

@@ -110,6 +110,25 @@
 .doc-signatures>div{height:6.6em;border:1px solid var(--rule);border-radius:var(--radius);padding:.4em .8em;font-size:.9em;color:var(--muted);font-weight:600}
 .tpl-minimal .doc-signatures>div{border-width:0 0 1px;border-radius:0}
 
+/* ---------- ردیف‌های فاکتور (نسخه بهبودیافته: صفحه عریض و چاپ) ---------- */
+@media screen and (min-width:761px), print{
+  .doc-items{border-collapse:separate;border-spacing:0;margin-top:1.1em;font-size:.97em;border:1px solid var(--rule);border-radius:var(--radius);overflow:hidden}
+  .tpl-minimal .doc-items{border:0;border-radius:0;overflow:visible}
+  .doc-items col.c-row{width:5%}.doc-items col.c-qty{width:8%}.doc-items col.c-money{width:14%}
+  .doc-items th{border:0;padding:.75em .7em;font-size:.92em;letter-spacing:.01em;border-radius:0!important}
+  .doc-items td{border:0;border-bottom:1px solid var(--rule);padding:.8em .7em;line-height:1.85}
+  .doc-items tbody tr:last-child td{border-bottom:0}
+  .tpl-minimal .doc-items tbody tr:last-child td{border-bottom:.1em solid #111827}
+  .doc-items .t-row{color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+  .doc-items .t-desc{font-weight:700;line-height:1.9}
+  .doc-items .t-qty{font-variant-numeric:tabular-nums}
+  .doc-items .t-total{color:var(--ac);font-size:1.03em}
+  .tpl-minimal .doc-items .t-total{color:inherit}
+  .doc-items tbody tr:nth-child(even) td{background:var(--soft)}
+  .tpl-minimal .doc-items tbody tr:nth-child(even) td{background:transparent}
+}
+@media print{.doc-items td{padding:.5em .55em}.doc-items th{padding:.55em .55em}.doc-items{border-radius:0}}
+
 /* ---------- موبایل (فقط روی صفحه) ---------- */
 @media screen and (max-width:760px){
   .doc{padding:16px 14px 18px;font-size:13.5px}

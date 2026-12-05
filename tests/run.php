@@ -310,7 +310,7 @@ $test('Authenticated sessions immediately respect disabled accounts and changed 
     $bootstrap = (string)file_get_contents($root . '/public/bootstrap.php');
     foreach ([
         "function destroy_invoice_session(): void",
-        "SELECT username, role, is_active FROM users WHERE id=? LIMIT 1",
+        "SELECT username, role, is_active, session_version, full_name FROM users WHERE id=? LIMIT 1",
         '(int)$account[\'is_active\'] !== 1',
         '$_SESSION[\'role\'] = (string)$account[\'role\']',
         "header('Location: login.php?disabled=1')",
@@ -409,7 +409,7 @@ $test('Invoice SMS link delivery stays disabled until provider approval and role
     if (!str_contains($share,"empty(\$smsCfg['share_link_approved'])")) throw new RuntimeException('Provider approval gate is missing.');
     if (!str_contains($share,'INTERVAL 1 HOUR')) throw new RuntimeException('Invoice SMS hourly rate limit is missing.');
     if (!str_contains($config, '\'share_link_approved\' => false')) throw new RuntimeException('Link approval must default to false.');
-    if (!str_contains($invoiceView,"empty(\$cfg['sms']['share_link_approved'])?'disabled':''")) throw new RuntimeException('Invoice SMS action should be disabled until approval.');
+    if (!str_contains($invoiceView, '!$shareHasMobile || !$shareSmsEnabled?\'disabled\':\'\'')) throw new RuntimeException('Invoice SMS action should be disabled until approval and a valid customer mobile exists.');
     $customersView=(string)file_get_contents($root.'/views/pages/customers.php');
     $catalogView=(string)file_get_contents($root.'/views/pages/catalog.php');
     foreach (['customers.manage','catalog.manage','invoices.issue','invoices.pay','invoices.cancel'] as $permission) {
@@ -417,6 +417,14 @@ $test('Invoice SMS link delivery stays disabled until provider approval and role
     }
 });
 
+
+
+$test('Fresh-install schema includes migration ledger and default RBAC grants', static function () use ($root): void {
+    $schema=(string)file_get_contents($root.'/sql/schema.sql');
+    foreach (['CREATE TABLE app_migrations','CREATE TABLE users','CREATE TABLE roles','CREATE TABLE permissions','CREATE TABLE role_permissions','INSERT IGNORE INTO role_permissions'] as $needle) {
+        if (!str_contains($schema,$needle)) throw new RuntimeException('Fresh-install schema is missing: '.$needle);
+    }
+});
 
 $test('User mobile normalization accepts Persian, Arabic and international Iran formats', static function () use ($root): void {
     require_once $root.'/src/Http/UserManagementHandler.php';

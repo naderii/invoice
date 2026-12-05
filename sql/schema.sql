@@ -1,6 +1,12 @@
 -- Invoice Core v1.4.0 schema. MySQL 8 / MariaDB 10.5+, InnoDB, utf8mb4.
 SET NAMES utf8mb4;
 
+-- Migration ledger used by repeatable upgrade scripts.
+CREATE TABLE app_migrations (
+    version VARCHAR(32) NOT NULL PRIMARY KEY,
+    applied_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE customers (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(190) NOT NULL,
@@ -310,6 +316,12 @@ CREATE TABLE password_reset_tokens (
     CONSTRAINT fk_password_reset_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE system_settings (
+    setting_key VARCHAR(80) NOT NULL PRIMARY KEY,
+    setting_value TEXT NOT NULL,
+    updated_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE sms_logs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     actor_user_id BIGINT UNSIGNED NULL,
@@ -338,3 +350,62 @@ CREATE TABLE invoice_share_tokens (
     INDEX idx_invoice_share_invoice(invoice_id,revoked_at),
     CONSTRAINT fk_invoice_share_invoice FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Default RBAC catalog for a clean installation. INSERT IGNORE preserves later customizations.
+INSERT IGNORE INTO roles (id, slug, title, is_system, created_at) VALUES
+(1, 'admin', 'مدیر کل', 1, NOW()),
+(2, 'manager', 'مدیر', 1, NOW()),
+(3, 'accountant', 'حسابدار', 1, NOW()),
+(4, 'sales', 'فروشنده', 1, NOW()),
+(5, 'operator', 'اپراتور', 1, NOW()),
+(6, 'viewer', 'مشاهده‌گر', 1, NOW());
+
+INSERT IGNORE INTO permissions (id, code, title, group_name) VALUES
+(1, 'dashboard.view', 'مشاهده داشبورد', 'داشبورد'),
+(2, 'reports.view', 'مشاهده گزارش‌های مالی', 'گزارش‌ها'),
+(3, 'customers.view', 'مشاهده مشتریان', 'مشتریان'),
+(4, 'customers.manage', 'ثبت و ویرایش مشتریان', 'مشتریان'),
+(5, 'catalog.view', 'مشاهده کالاها و خدمات', 'کالا و خدمات'),
+(6, 'catalog.manage', 'مدیریت کالاها و خدمات', 'کالا و خدمات'),
+(7, 'invoices.view', 'مشاهده فاکتورها', 'فاکتورها'),
+(8, 'invoices.create', 'ایجاد فاکتور', 'فاکتورها'),
+(9, 'invoices.edit', 'ویرایش پیش‌نویس', 'فاکتورها'),
+(10, 'invoices.delete', 'حذف پیش‌نویس', 'فاکتورها'),
+(11, 'invoices.issue', 'صدور فاکتور', 'فاکتورها'),
+(12, 'invoices.pay', 'ثبت پرداخت و اعتبار', 'فاکتورها'),
+(13, 'invoices.cancel', 'ابطال فاکتور', 'فاکتورها'),
+(14, 'invoices.share', 'ایجاد و ارسال لینک فاکتور', 'فاکتورها'),
+(15, 'settings.manage', 'مدیریت اطلاعات فروشنده', 'تنظیمات'),
+(16, 'users.manage', 'مدیریت کاربران', 'مدیریت'),
+(17, 'roles.manage', 'مدیریت نقش‌ها و مجوزها', 'مدیریت'),
+(18, 'sms.manage', 'مدیریت پیامک', 'مدیریت');
+
+-- Default role grants mirror the application's 1.10.0 migration policy.
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.slug = 'admin';
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.slug = 'manager' AND p.code NOT IN ('users.manage','roles.manage','sms.manage');
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.slug = 'accountant' AND p.code IN
+('dashboard.view','reports.view','customers.view','catalog.view','invoices.view','invoices.create','invoices.edit','invoices.issue','invoices.pay','invoices.cancel','invoices.share');
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.slug = 'sales' AND p.code IN
+('dashboard.view','customers.view','customers.manage','catalog.view','invoices.view','invoices.create','invoices.edit','invoices.share');
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.slug = 'operator' AND p.code IN
+('dashboard.view','customers.view','customers.manage','catalog.view','invoices.view','invoices.create');
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id FROM roles r JOIN permissions p
+WHERE r.slug = 'viewer' AND p.code IN
+('dashboard.view','reports.view','customers.view','catalog.view','invoices.view');
+

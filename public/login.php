@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
+require_once app_private_dir() . '/src/Ui.php';
 
 $err = '';
 $setupRequired = false;
@@ -54,8 +55,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$err && !$setupRequired) {
         db()->exec('DELETE FROM login_attempts WHERE attempted_at < DATE_SUB(NOW(), INTERVAL 2 DAY)');
     } catch (Throwable $e) { error_log('Invoice login error: '.$e->getMessage()); $err='خطا در ورود به سامانه.'; }
 }
-?><!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود به سامانه فاکتور</title>
-<link rel="stylesheet" href="assets/app.css?v=<?=rawurlencode(app_version())?>"></head><body class="login-page"><div class="login-box"><h1>ورود به سامانه فاکتور</h1><p class="sub">برای ادامه وارد حساب خود شوید.</p>
+?><!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ورود به سامانه فاکتور</title>
+<script>try{var t=localStorage.getItem('invoice-theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
+<meta name="theme-color" content="#4f46e5"><meta name="color-scheme" content="light dark">
+<link rel="preload" href="assets/fonts/Vazirmatn-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/app.css?v=<?=rawurlencode(app_version())?>"></head><body class="login-page">
+<section class="login-hero" aria-hidden="true"><div class="brand" style="color:#fff"><span class="brand-mark"><?=ui_icon('calc','lg')?></span><span>سامانه صدور فاکتور<small style="color:#c7d2fe">مدیریت مالی و اسناد فروش</small></span></div>
+<div><h2>صدور فاکتور، سریع و دقیق</h2><p>پیش‌فاکتور، فاکتور رسمی، پرداخت‌ها و اعتبار مشتریان را در یک‌جا مدیریت کنید.</p>
+<ul><li><?=ui_icon('zap')?> ثبت سریع اقلام با جمع مبالغ زنده</li><li><?=ui_icon('printer')?> چاپ حرفه‌ای در قالب‌های مختلف</li><li><?=ui_icon('lock')?> دسترسی مبتنی بر نقش و لینک اشتراک امن</li></ul></div>
+<div style="color:#a5b4fc;font-size:12px">نسخه <?=h(app_version())?></div></section>
+<main class="login-pane"><div class="login-box"><h1>ورود به سامانه</h1><p class="sub">برای ادامه وارد حساب خود شوید.</p>
 <?php if($setupRequired):?><div class="hint">حساب مدیر هنوز ساخته نشده است. برای ایجاد امن حساب اولیه، دستور <code>php bin/create-admin.php</code> را در محیط CLI هاست اجرا کنید.</div>
-<?php else:?><?php if($err):?><p class="e"><?=h($err)?></p><?php endif?><?php if(isset($_GET['expired'])):?><p>به دلیل عدم فعالیت، نشست شما پایان یافته است.</p><?php elseif(isset($_GET['disabled'])):?><p>این حساب غیرفعال شده است؛ برای دسترسی با مدیر سامانه تماس بگیرید.</p><?php elseif(isset($_GET['revoked'])):?><p>نشست شما به دلیل تغییر رمز یا اطلاعات امنیتی باطل شده است. دوباره وارد شوید.</p><?php elseif(isset($_GET['reset'])):?><p>رمز عبور با موفقیت تغییر کرد. اکنون وارد شوید.</p><?php endif?>
-<form method="post" autocomplete="on"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input name="username" placeholder="نام کاربری" autocomplete="username" required autofocus><input name="password" type="password" placeholder="رمز عبور" autocomplete="current-password" required><button type="submit">ورود</button></form><?php endif?><div style="margin-top:14px;text-align:center"><a href="forgot-password.php">فراموشی رمز عبور</a></div></div></body></html>
+<?php else:?><?php if($err):?><p class="e" role="alert"><?=h($err)?></p><?php endif?><?php if(isset($_GET['expired'])):?><p>به دلیل عدم فعالیت، نشست شما پایان یافته است.</p><?php elseif(isset($_GET['disabled'])):?><p>این حساب غیرفعال شده است؛ برای دسترسی با مدیر سامانه تماس بگیرید.</p><?php elseif(isset($_GET['revoked'])):?><p>نشست شما به دلیل تغییر رمز یا اطلاعات امنیتی باطل شده است. دوباره وارد شوید.</p><?php elseif(isset($_GET['reset'])):?><p>رمز عبور با موفقیت تغییر کرد. اکنون وارد شوید.</p><?php endif?>
+<form method="post" autocomplete="on"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><label>نام کاربری<input name="username" placeholder="نام کاربری" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label><label>رمز عبور<span class="pw-wrap"><input name="password" type="password" placeholder="رمز عبور" autocomplete="current-password" required><button type="button" class="pw-toggle" data-pw-toggle aria-label="نمایش رمز" aria-pressed="false"><?=ui_icon('eye')?></button></span></label><button type="submit">ورود</button></form><?php endif?><div style="margin-top:16px;text-align:center"><a href="forgot-password.php">فراموشی رمز عبور</a></div></div></main>
+<script src="assets/js/ui.js?v=<?=rawurlencode(app_version())?>" defer></script></body></html>

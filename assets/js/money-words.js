@@ -61,4 +61,5 @@
   })));
   observer.observe(document.documentElement, {childList: true, subtree: true});
   window.updateMoneyWords = update;
+  window.moneyToWords = words;
 })();

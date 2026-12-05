@@ -49,7 +49,7 @@ final class InvoiceAccessControl
             'home'=>'dashboard.view', 'reports'=>'reports.view', 'customers'=>'customers.view',
             'catalog'=>'catalog.view', 'new'=>'invoices.create', 'edit'=>'invoices.edit',
             'invoices'=>'invoices.view', 'invoice'=>'invoices.view', 'settings'=>'settings.manage',
-            'users'=>'users.manage',
+            'users'=>'users.manage', 'system'=>'sms.manage',
         ][$page] ?? null;
     }
 
@@ -57,6 +57,8 @@ final class InvoiceAccessControl
     {
         $map = [
             'company_save'=>'settings.manage',
+            'sms_settings_save'=>'sms.manage',
+            'sms_test_send'=>'sms.manage',
             'customer_create'=>'customers.manage','customer_toggle'=>'customers.manage','invoice_ajax_customer'=>'customers.manage',
             'catalog_save'=>'catalog.manage','catalog_toggle'=>'catalog.manage',
             'invoice_create'=>'invoices.create','invoice_update'=>'invoices.edit','invoice_delete'=>'invoices.delete',
