@@ -33,6 +33,15 @@ final class InvoiceAccessControl
         return self::$cache[$userId]['admin'] || isset(self::$cache[$userId]['permissions'][$permission]);
     }
 
+    public static function isAdmin(PDO $db, int $userId): bool
+    {
+        if ($userId < 1) return false;
+        $st = $db->prepare("SELECT role,is_active FROM users WHERE id=? LIMIT 1");
+        $st->execute([$userId]);
+        $user = $st->fetch(PDO::FETCH_ASSOC);
+        return $user && (int)$user['is_active'] === 1 && (string)$user['role'] === 'admin';
+    }
+
     public static function require(PDO $db, string $permission): void
     {
         if (!self::has($db, (int)($_SESSION['uid'] ?? 0), $permission)) {

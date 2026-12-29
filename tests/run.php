@@ -21,7 +21,7 @@ use Invoice\InvoiceValidationException;
 use Invoice\Money;
 use Invoice\PaymentStatus;
 
-$passed = 0;
+
 $failed = 0;
 $test = static function (string $name, callable $fn) use (&$passed, &$failed): void {
     try {
@@ -33,6 +33,12 @@ $test = static function (string $name, callable $fn) use (&$passed, &$failed): v
         fwrite(STDERR, "[FAIL] {$name}: {$e->getMessage()}\n");
     }
 };
+$test('Seller profile navigation remains visible without a dedicated permission', static function (): void {
+    $app = file_get_contents(dirname(__DIR__) . '/public/app.php');
+    if (!str_contains($app, 'empty($navIt[4]) || $can(...$navIt[4])')) {
+        throw new RuntimeException('Navigation must show entries intentionally configured without a permission list.');
+    }
+});
 $assertSame = static function (mixed $expected, mixed $actual, string $message = ''): void {
     if ($expected !== $actual) {
         throw new RuntimeException(($message !== '' ? $message . ': ' : '') . 'expected ' . var_export($expected, true) . ', got ' . var_export($actual, true));
@@ -475,6 +481,25 @@ $test('Role permission implications and post-login destination prevent dead-end 
     if (!str_contains($login,'$destinations=') || !str_contains($login,'InvoiceAccessControl::has')) throw new RuntimeException('Login must redirect to a page the role can access.');
 });
 
+$test('Multi-user seller profiles are migrated and initialized for newly created users', static function () use ($root): void {
+    $handler=(string)file_get_contents($root.'/src/Http/UserManagementHandler.php');
+    $migration=(string)file_get_contents($root.'/bin/migrate-1.12.0-user-profiles.php');
+    $sql=(string)file_get_contents($root.'/sql/migrations/1.12.0-user-profiles-cpanel.sql');
+    $schema=(string)file_get_contents($root.'/sql/schema.sql');
+    $postHandler=(string)file_get_contents($root.'/src/Http/PostActionHandler.php');
+    foreach (["INSERT INTO user_profiles(user_id,company_name,updated_at)", "VALUES(?,'',NOW())", "userCount>=5"] as $needle) {
+        if (!str_contains($handler,$needle)) throw new RuntimeException('New-user profile initialization or account cap missing: '.$needle);
+    }
+    foreach (['CREATE TABLE IF NOT EXISTS user_profiles','LEFT JOIN company_profile cp ON cp.id=1','INSERT IGNORE INTO app_migrations'] as $needle) {
+        if (!str_contains($migration,$needle)) throw new RuntimeException('CLI migration is missing: '.$needle);
+    }
+    foreach (['CREATE TABLE IF NOT EXISTS `user_profiles`','LEFT JOIN `company_profile` AS cp ON cp.`id` = 1',"VALUES ('1.12.0', NOW())"] as $needle) {
+        if (!str_contains($sql,$needle)) throw new RuntimeException('cPanel SQL migration is missing: '.$needle);
+    }
+    if (!str_contains($schema,'CREATE TABLE user_profiles')) throw new RuntimeException('Fresh-install schema does not define user_profiles.');
+    if (str_contains($postHandler,'@unlink(')) throw new RuntimeException('Old seller logos must remain available to other profiles and issued invoice snapshots.');
+});
+
 $test('Invoice create and edit forms share responsive line-item layout rules', static function () use ($root): void {
     $css=(string)file_get_contents($root.'/assets/app.css');
     $new=(string)file_get_contents($root.'/views/pages/new.php');
@@ -488,9 +513,21 @@ $test('Invoice create and edit forms share responsive line-item layout rules', s
         }
     }
     $version=require $root.'/config/version.php';
-    if (($version['version']??'')!=='1.12.0') throw new RuntimeException('User profile release version is not 1.12.0.');
+    if (($version['version']??'')!=='1.13.0') throw new RuntimeException('Invoice ownership release version is not 1.13.0.');
     foreach (['nf-fields','nf-disc','nf-tax','nf-sum','nf-grand','nf-bar','data-catalog-search'] as $needle) if (!str_contains($new,$needle)) throw new RuntimeException('Redesigned invoice form element missing: '.$needle);
     if (str_contains($new,'mini-total') || str_contains($new,'invoice-aside')) throw new RuntimeException('Old cramped summary layout must not remain in new invoice page.');
+});
+
+$test('Invoice ownership migration and per-user access scopes are present', static function () use ($root): void {
+    $migration=(string)file_get_contents($root.'/sql/migrations/1.13.0-invoice-ownership-cpanel.sql');
+    $queries=(string)file_get_contents($root.'/src/ReadModel/Queries/InvoicePageQueries.php');
+    $service=(string)file_get_contents($root.'/src/InvoiceService.php');
+    $dashboard=(string)file_get_contents($root.'/src/ReadModel/Queries/DashboardPageQueries.php');
+    $reports=(string)file_get_contents($root.'/src/ReadModel/Queries/ReportPageQueries.php');
+    foreach ([$migration,$queries,$service,$dashboard,$reports] as $source) if ($source==='') throw new RuntimeException('Ownership source file missing.');
+    foreach (['owner_user_id','create_draft','1.13.0'] as $needle) if (!str_contains($migration,$needle)) throw new RuntimeException('Ownership migration incomplete.');
+    if (!str_contains($queries,'i.owner_user_id=?') || !str_contains($service,'اجازه دسترسی به فاکتور کاربر دیگری')) throw new RuntimeException('Invoice read/write ownership checks missing.');
+    if (!str_contains($dashboard,'owner_user_id=?') || !str_contains($reports,'owner_user_id=?')) throw new RuntimeException('Dashboard/report ownership filters missing.');
 });
 
 fwrite(STDOUT, "\nTests: {$passed} passed, {$failed} failed\n");

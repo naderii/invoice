@@ -40,9 +40,13 @@ final class InvoiceUserManagementHandler
                 } else {
                     $db->query('SELECT id FROM users ORDER BY id FOR UPDATE');
                     $userCount=(int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn();
-                    if($userCount>=5) throw new \Invoice\InvoiceValidationException('ظرفیت سامانه حداکثر ۵ کاربر است. ابتدا یک حساب غیرفعال یا غیرضروری را حذف/مدیریت کنید.');
+                    if($userCount>=5) throw new \Invoice\InvoiceValidationException('ظرفیت سامانه حداکثر ۵ حساب است؛ حساب‌های غیرفعال نیز در این تعداد محاسبه می‌شوند.');
                     $db->prepare('INSERT INTO users(username,full_name,mobile,password_hash,role,is_active,session_version,created_at) VALUES(?,?,?,?,?,1,1,NOW())')->execute([$username,$fullName,$mobile?:null,password_hash($password,PASSWORD_DEFAULT),$role]);
-                    $entityId=(int)$db->lastInsertId(); $audit='create_user';
+                    $entityId=(int)$db->lastInsertId();
+                    // Every new account starts with its own empty seller profile.
+                    // Shared defaults from config must never leak into another user's profile.
+                    $db->prepare("INSERT INTO user_profiles(user_id,company_name,updated_at) VALUES(?,'',NOW())")->execute([$entityId]);
+                    $audit='create_user';
                 }
                 $db->prepare('INSERT INTO audit_logs(actor_user_id,action,entity,entity_id,detail,created_at) VALUES(?,?,?,?,?,NOW())')->execute([$actor,$audit,'user',$entityId,json_encode(['role'=>$role],JSON_UNESCAPED_UNICODE)]);
                 $db->commit();

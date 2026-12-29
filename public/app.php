@@ -63,7 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $flash=$_SESSION['flash']??null; unset($_SESSION['flash']);
 $active=['home'=>'داشبورد','reports'=>'گزارش‌های مالی','customers'=>'مشتریان','catalog'=>'کالاها و خدمات','new'=>'سند جدید','invoices'=>'فاکتورها','invoice'=>'جزئیات سند','edit'=>'ویرایش پیش‌نویس','settings'=>'اطلاعات فروشنده','system'=>'تنظیمات سامانه','users'=>'مدیریت کاربران','account'=>'حساب کاربری'];
-$pageDataLoader = new InvoicePageDataLoader($db, $svc, $cfg, $profileRow);
+$isAdmin = InvoiceAccessControl::isAdmin($db, $actor);
+$pageDataLoader = new InvoicePageDataLoader($db, $svc, $cfg, $profileRow, $actor, $isAdmin);
 $pageController = new InvoicePageController($pageDataLoader);
 $pageContext = $pageController->prepare($_GET);
 $pagePermission = InvoiceAccessControl::pagePermission((string)$pageContext['page']);
@@ -81,12 +82,12 @@ extract($pageContext, EXTR_SKIP);
 $export=(string)($_GET['export']??'');
 if($page==='reports' && $export==='invoices'){
     require_once $private . '/src/Http/InvoiceReportCsvExporter.php';
-    (new InvoiceReportCsvExporter($db))->export($rangeStart, $rangeEnd, $reportFrom, $reportTo);
+    (new InvoiceReportCsvExporter($db, $actor, $isAdmin))->export($rangeStart, $rangeEnd, $reportFrom, $reportTo);
 }
 extract($pageController->load($pageContext, $_GET), EXTR_SKIP);
 if ($page === 'invoice' && InvoiceAccessControl::has($db, $actor, 'invoices.share')) {
-    $shareQuery=$db->prepare('SELECT expires_at,created_at,view_count FROM invoice_share_tokens WHERE invoice_id=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY id DESC LIMIT 1');
-    $shareQuery->execute([(int)($_GET['id']??0)]); $activeShare=$shareQuery->fetch(PDO::FETCH_ASSOC) ?: null;
+    $shareQuery=$db->prepare('SELECT t.expires_at,t.created_at,t.view_count FROM invoice_share_tokens t JOIN invoices i ON i.id=t.invoice_id WHERE t.invoice_id=? AND (i.owner_user_id=? OR ?=1) AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at>NOW()) ORDER BY t.id DESC LIMIT 1');
+    $shareQuery->execute([(int)($_GET['id']??0),$actor,$isAdmin?1:0]); $activeShare=$shareQuery->fetch(PDO::FETCH_ASSOC) ?: null;
 } else { $activeShare=null; }
 ?><!doctype html><html lang="fa" dir="rtl" data-app-version="<?=h(app_version())?>"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title><?=h($active[$page]??'سامانه فاکتور')?> | سامانه فاکتور</title>
 <script>try{var t=localStorage.getItem('invoice-theme');if(!t&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
@@ -127,7 +128,7 @@ $initial=function_exists('mb_substr')?mb_substr($displayName,0,1,'UTF-8'):substr
 ?><div class="shell"><aside class="side"><div class="brand"><span class="brand-mark"><?=ui_icon('calc','lg')?></span><span>سامانه صدور فاکتور<small>مدیریت مالی و اسناد فروش</small></span></div>
 <nav class="nav" aria-label="ناوبری اصلی">
 <?php if($can('invoices.create')):?><a class="cta" href="app.php?page=new"><?=ui_icon('plus')?> ایجاد سند جدید</a><?php endif?>
-<?php foreach($navGroups as $navGroupLabel=>$navGroupItems): $navVisible=array_filter($navGroupItems,fn($navIt)=>$can(...$navIt[4])); if(!$navVisible) continue;?>
+<?php foreach($navGroups as $navGroupLabel=>$navGroupItems): $navVisible=array_filter($navGroupItems,fn($navIt)=>empty($navIt[4]) || $can(...$navIt[4])); if(!$navVisible) continue;?>
 <div class="nav-label"><?=h($navGroupLabel)?></div>
 <?php foreach($navVisible as $navIt):?><a class="<?=in_array($page,$navIt[5],true)?'active':''?>" href="<?=h($navIt[2])?>"<?=in_array($page,$navIt[5],true)?' aria-current="page"':''?>><?=ui_icon($navIt[3])?><span><?=h($navIt[1])?></span></a>
 <?php endforeach; endforeach?></nav>

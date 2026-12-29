@@ -112,9 +112,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             }
             $sql="INSERT INTO user_profiles (user_id,company_name,brand_name,national_id,economic_code,registration_number,tax_id,phone,mobile,email,website,postal_code,address,bank_name,iban,account_number,footer_message,logo_path,updated_at) VALUES (:user_id,:company_name,:brand_name,:national_id,:economic_code,:registration_number,:tax_id,:phone,:mobile,:email,:website,:postal_code,:address,:bank_name,:iban,:account_number,:footer_message,:logo_path,NOW()) ON DUPLICATE KEY UPDATE company_name=VALUES(company_name),brand_name=VALUES(brand_name),national_id=VALUES(national_id),economic_code=VALUES(economic_code),registration_number=VALUES(registration_number),tax_id=VALUES(tax_id),phone=VALUES(phone),mobile=VALUES(mobile),email=VALUES(email),website=VALUES(website),postal_code=VALUES(postal_code),address=VALUES(address),bank_name=VALUES(bank_name),iban=VALUES(iban),account_number=VALUES(account_number),footer_message=VALUES(footer_message),logo_path=VALUES(logo_path),updated_at=NOW()";
             $stmt=$db->prepare($sql); $fields['logo_path']=$logoPath; $fields['user_id']=$actor; $stmt->execute($fields);
-            if (($profileRow['logo_path']??'')!=='' && $logoPath!==($profileRow['logo_path']??'')) {
-                $old=(string)$profileRow['logo_path']; if (preg_match('~^uploads/company/[a-f0-9]{40}\\.(?:png|jpg|webp)$~',$old)) @unlink(dirname(__DIR__, 2).'/'.$old);
-            }
+            // Keep previous logo files: migrated profiles may share the legacy logo, and issued invoices retain immutable seller snapshots.
             flash_set('اطلاعات فروشنده با موفقیت ذخیره شد. فاکتورهای جدید از این اطلاعات استفاده می‌کنند.'); go('app.php?page=settings');
         }
         if ($action==='sms_settings_save') {

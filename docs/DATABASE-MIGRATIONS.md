@@ -26,3 +26,10 @@ For an existing 1.11.2 database matching the supplied export, no schema migratio
 ## 1.11.4
 
 Version 1.11.4 adds the self-service account password page and completes the SMS OTP recovery UX. It does not change database structure or seed data. No migration is required for existing 1.11.3 databases. Keep the existing user records, `password_reset_tokens`, `sms_logs`, `system_settings`, and all financial data.
+
+
+## 1.12.0 — پروفایل فروشنده مستقل برای هر کاربر
+
+نسخه 1.12.0 جدول `user_profiles` را به‌عنوان پروفایل فروشنده اختصاصی هر حساب استفاده می‌کند. ساختار این جدول در `sql/schema.sql` برای نصب تازه وجود دارد. برای دیتابیس موجود، فایل `sql/migrations/1.12.0-user-profiles-cpanel.sql` را در phpMyAdmin اجرا کنید؛ این اسکریپت برای اجرای مجدد طراحی شده و با `INSERT IGNORE` پروفایل‌های موجود را بازنویسی نمی‌کند.
+
+اطلاعات جدول قدیمی `company_profile` برای همه کاربران موجود کپی می‌شود. از آن پس، حساب‌های جدید هنگام ایجاد، یک ردیف خالی در `user_profiles` دریافت می‌کنند. مشتریان، کالاها و خدمات، فاکتورها، شماره‌گذاری و گزارش‌ها مشترک می‌مانند. `sql/schema.sql` را روی دیتابیس عملیاتی اجرا نکنید.

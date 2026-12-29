@@ -7,6 +7,9 @@ final class InvoiceShareHandler
     {
         $invoiceId=(int)($_POST['id']??0);
         if($invoiceId<1) throw new \Invoice\InvoiceValidationException('شناسه فاکتور معتبر نیست.');
+        $roleQ=$db->prepare('SELECT role FROM users WHERE id=? AND is_active=1'); $roleQ->execute([$actor]); $isAdmin=(string)$roleQ->fetchColumn()==='admin';
+        $ownerQ=$db->prepare('SELECT owner_user_id FROM invoices WHERE id=?'); $ownerQ->execute([$invoiceId]); $owner=$ownerQ->fetchColumn();
+        if($owner===false || (!$isAdmin && (int)$owner!==$actor)) throw new \Invoice\InvoiceValidationException('شما اجازه دسترسی به فاکتور کاربر دیگری را ندارید.');
         if($action==='invoice_share_revoke'){
             $db->prepare('UPDATE invoice_share_tokens SET revoked_at=NOW() WHERE invoice_id=? AND revoked_at IS NULL')->execute([$invoiceId]);
             flash_set('تمام لینک‌های فعال این فاکتور لغو شدند.');go('app.php?page=invoice&id='.$invoiceId);
@@ -24,8 +27,8 @@ final class InvoiceShareHandler
 
         $db->beginTransaction();
         try {
-            $q=$db->prepare('SELECT i.id,i.state,i.number,c.mobile,c.name FROM invoices i INNER JOIN customers c ON c.id=i.customer_id WHERE i.id=? LIMIT 1 FOR UPDATE');
-            $q->execute([$invoiceId]);$invoice=$q->fetch(PDO::FETCH_ASSOC);
+            $q=$db->prepare('SELECT i.id,i.state,i.number,i.owner_user_id,c.mobile,c.name FROM invoices i INNER JOIN customers c ON c.id=i.customer_id WHERE i.id=?' . ($isAdmin ? '' : ' AND i.owner_user_id=?') . ' LIMIT 1 FOR UPDATE');
+            $q->execute($isAdmin ? [$invoiceId] : [$invoiceId,$actor]);$invoice=$q->fetch(PDO::FETCH_ASSOC);
             if(!$invoice || $invoice['state']!=='issued') throw new \Invoice\InvoiceValidationException('فقط فاکتور صادرشده قابل اشتراک‌گذاری است.');
             $existing=$db->prepare('SELECT id FROM invoice_share_tokens WHERE request_key=? LIMIT 1 FOR UPDATE');$existing->execute([$requestKey]);
             if($existing->fetchColumn()){

@@ -110,6 +110,14 @@ final class InvoiceService
         $st = $this->db->prepare('SELECT * FROM invoices WHERE id=? FOR UPDATE');
         $st->execute([$id]); $row = $st->fetch();
         if (!$row) throw new InvoiceValidationException('فاکتور پیدا نشد.');
+        if ($this->actorUserId !== null && $this->actorUserId > 0) {
+            $role = $this->db->prepare('SELECT role FROM users WHERE id=? AND is_active=1 LIMIT 1');
+            $role->execute([$this->actorUserId]);
+            $currentRole = (string)($role->fetchColumn() ?: '');
+            if ($currentRole !== 'admin' && (int)($row['owner_user_id'] ?? 0) !== $this->actorUserId) {
+                throw new InvoiceValidationException('شما اجازه دسترسی به فاکتور کاربر دیگری را ندارید.');
+            }
+        }
         return $row;
     }
 
@@ -206,8 +214,13 @@ final class InvoiceService
             $st->execute([$customerId]); $customer = $st->fetch();
             $snapshot = json_encode($customer, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             $t = $calc['totals'];
-            $this->db->prepare('INSERT INTO invoices (doc_type,customer_id,customer_snapshot,seller_snapshot,global_discount,extra_cost,sum_net,sum_after_discount,sum_tax,grand_total,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-                ->execute([$type,$customerId,$snapshot,$this->sellerSnapshot ? json_encode($this->sellerSnapshot, JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR) : null,$t['global_discount'],$t['extra_cost'],$t['sum_net'],$t['sum_after_discount'],$t['sum_tax'],$t['grand_total'],$notes,$this->now()]);
+            $ownerId = $this->actorUserId;
+            if ($ownerId === null || $ownerId < 1) {
+                $ownerId = (int)($this->db->query("SELECT id FROM users WHERE role='admin' AND is_active=1 ORDER BY id LIMIT 1")->fetchColumn() ?: 0);
+            }
+            if ($ownerId < 1) throw new InvoiceValidationException('برای ثبت فاکتور، مالک کاربری معتبر پیدا نشد.');
+            $this->db->prepare('INSERT INTO invoices (owner_user_id,doc_type,customer_id,customer_snapshot,seller_snapshot,global_discount,extra_cost,sum_net,sum_after_discount,sum_tax,grand_total,notes,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                ->execute([$ownerId,$type,$customerId,$snapshot,$this->sellerSnapshot ? json_encode($this->sellerSnapshot, JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR) : null,$t['global_discount'],$t['extra_cost'],$t['sum_net'],$t['sum_after_discount'],$t['sum_tax'],$t['grand_total'],$notes,$this->now()]);
             $id = (int)$this->db->lastInsertId();
             $this->insertItems($id,$lines,$calc);
             $this->audit('create_draft','invoice',$id,['doc_type'=>$type,'grand_total'=>$t['grand_total']]);
@@ -272,8 +285,8 @@ final class InvoiceService
             }
             $calc = (new InvoiceCalculator())->calculate($lines, (int)$pro['global_discount'], (int)$pro['extra_cost']);
             $t = $calc['totals'];
-            $this->db->prepare("INSERT INTO invoices (doc_type,customer_id,source_proforma_id,customer_snapshot,seller_snapshot,state,global_discount,extra_cost,sum_net,sum_after_discount,sum_tax,grand_total,notes,created_at) VALUES ('INV',?,?,?,?, 'draft',?,?,?,?,?,?,?,?)")
-                ->execute([$pro['customer_id'],$proformaId,$pro['customer_snapshot'],$pro['seller_snapshot'],$t['global_discount'],$t['extra_cost'],$t['sum_net'],$t['sum_after_discount'],$t['sum_tax'],$t['grand_total'],$pro['notes'],$this->now()]);
+            $this->db->prepare("INSERT INTO invoices (owner_user_id,doc_type,customer_id,source_proforma_id,customer_snapshot,seller_snapshot,state,global_discount,extra_cost,sum_net,sum_after_discount,sum_tax,grand_total,notes,created_at) VALUES (?,'INV',?,?,?,?,'draft',?,?,?,?,?,?,?,?)")
+                ->execute([$pro['owner_user_id'],$pro['customer_id'],$proformaId,$pro['customer_snapshot'],$pro['seller_snapshot'],$t['global_discount'],$t['extra_cost'],$t['sum_net'],$t['sum_after_discount'],$t['sum_tax'],$t['grand_total'],$pro['notes'],$this->now()]);
             $newId = (int)$this->db->lastInsertId();
             $this->insertItems($newId,$lines,$calc);
             $this->audit('convert_proforma','invoice',$newId,['source_proforma_id'=>$proformaId,'source_number'=>$pro['number']]);
@@ -545,8 +558,7 @@ final class InvoiceService
 
     public function status(int $id): array
     {
-        $st=$this->db->prepare('SELECT * FROM invoices WHERE id=?'); $st->execute([$id]); $inv=$st->fetch();
-        if (!$inv) throw new InvoiceValidationException('فاکتور پیدا نشد.');
+        $inv = $this->lockInvoice($id);
         $paid=$this->paidOnInvoice($id); $used=$this->creditUsedOnInvoice($id);
         if ($inv['state']==='cancelled') return ['state'=>'cancelled','doc_type'=>$inv['doc_type'],'grand_total'=>(int)$inv['grand_total'],'remaining'=>0,'status'=>'cancelled','paid'=>0,'credit_used'=>0];
         return ['state'=>$inv['state'],'doc_type'=>$inv['doc_type'],'grand_total'=>(int)$inv['grand_total'],'remaining'=>PaymentStatus::remaining((int)$inv['grand_total'],$paid,$used),'status'=>PaymentStatus::status((int)$inv['grand_total'],$paid,$used),'paid'=>$paid,'credit_used'=>$used];

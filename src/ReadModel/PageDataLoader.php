@@ -13,13 +13,13 @@ final class InvoicePageDataLoader
     private InvoicePageQueries $invoiceQueries;
     private InvoiceUsersPageQueries $usersQueries;
 
-    public function __construct(private PDO $db, private InvoiceService $service, private array $config = [], private array $companyProfile = [])
+    public function __construct(private PDO $db, private InvoiceService $service, private array $config = [], private array $companyProfile = [], private int $actorUserId = 0, private bool $isAdmin = false)
     {
-        $this->customerQueries = new InvoiceCustomerPageQueries($db);
+        $this->customerQueries = new InvoiceCustomerPageQueries($db, $actorUserId, $isAdmin);
         $this->catalogQueries = new InvoiceCatalogPageQueries($db);
-        $this->dashboardQueries = new InvoiceDashboardPageQueries($db);
-        $this->reportQueries = new InvoiceReportPageQueries($db);
-        $this->invoiceQueries = new InvoicePageQueries($db, $service, $config);
+        $this->dashboardQueries = new InvoiceDashboardPageQueries($db, $actorUserId, $isAdmin);
+        $this->reportQueries = new InvoiceReportPageQueries($db, $actorUserId, $isAdmin);
+        $this->invoiceQueries = new InvoicePageQueries($db, $service, $config, $actorUserId, $isAdmin);
         $this->usersQueries = new InvoiceUsersPageQueries($db);
     }
 

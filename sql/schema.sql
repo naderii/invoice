@@ -81,8 +81,23 @@ CREATE TABLE invoice_sequences (
     CONSTRAINT chk_sequence_range CHECK (last_seq <= 999999)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(60) NOT NULL UNIQUE,
+    full_name VARCHAR(120) NULL,
+    mobile VARCHAR(20) NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(60) NOT NULL DEFAULT 'admin',
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    session_version INT UNSIGNED NOT NULL DEFAULT 1,
+    last_login_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_users_mobile (mobile)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE invoices (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    owner_user_id BIGINT UNSIGNED NOT NULL,
     doc_type ENUM('INV','PRO','OFF') NOT NULL,
     number VARCHAR(20) NULL,
     customer_id BIGINT UNSIGNED NOT NULL,
@@ -107,6 +122,8 @@ CREATE TABLE invoices (
     UNIQUE KEY uq_invoice_source_proforma (source_proforma_id),
     INDEX idx_invoices_state (state),
     INDEX idx_invoices_issued_at (issued_at),
+    INDEX idx_invoices_owner_created (owner_user_id, created_at),
+    CONSTRAINT fk_invoices_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_invoices_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE RESTRICT,
     CONSTRAINT fk_invoice_source_proforma FOREIGN KEY (source_proforma_id) REFERENCES invoices(id) ON DELETE RESTRICT,
     CONSTRAINT chk_invoice_amounts CHECK (
@@ -252,20 +269,6 @@ CREATE TABLE audit_logs (
     created_at DATETIME NOT NULL,
     INDEX idx_audit_entity (entity, entity_id),
     INDEX idx_audit_created (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE users (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    username VARCHAR(60) NOT NULL UNIQUE,
-    full_name VARCHAR(120) NULL,
-    mobile VARCHAR(20) NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(60) NOT NULL DEFAULT 'admin',
-    is_active TINYINT(1) NOT NULL DEFAULT 1,
-    session_version INT UNSIGNED NOT NULL DEFAULT 1,
-    last_login_at DATETIME NULL,
-    created_at DATETIME NOT NULL,
-    UNIQUE KEY uq_users_mobile (mobile)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE user_profiles (

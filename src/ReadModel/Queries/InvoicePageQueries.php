@@ -6,7 +6,7 @@ use Invoice\InvoiceService;
 /** Read-only invoice list/detail and editor page queries. */
 final class InvoicePageQueries
 {
-    public function __construct(private PDO $db, private InvoiceService $service, private array $config = []) {}
+    public function __construct(private PDO $db, private InvoiceService $service, private array $config = [], private int $actorUserId = 0, private bool $isAdmin = false) {}
 
     public function newInvoice(): array
     {
@@ -18,8 +18,8 @@ final class InvoicePageQueries
     public function editInvoice(array $query): array
     {
         $id = (int)($query['id'] ?? 0);
-        $st = $this->db->prepare("SELECT i.*,c.name customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?");
-        $st->execute([$id]); $editInv = $st->fetch();
+        $st = $this->db->prepare('SELECT i.*,c.name customer_name FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?' . ($this->isAdmin ? '' : ' AND i.owner_user_id=?'));
+        $st->execute($this->isAdmin ? [$id] : [$id,$this->actorUserId]); $editInv = $st->fetch();
         if (!$editInv || $editInv['state'] !== 'draft') return compact('id', 'editInv') + ['editItems' => [], 'invoiceCatalog' => []];
         $it = $this->db->prepare('SELECT * FROM invoice_items WHERE invoice_id=? ORDER BY sort_order,id');
         $it->execute([$id]); $editItems = $it->fetchAll();
@@ -35,6 +35,7 @@ final class InvoicePageQueries
         $q = trim((string)($query['q'] ?? ''));
         $where = [];
         $args = [];
+        if (!$this->isAdmin) { $where[] = 'i.owner_user_id=?'; $args[] = $this->actorUserId; }
         if ($state !== '') { $where[] = 'i.state=?'; $args[] = $state; }
         if ($q !== '') {
             $where[] = '(i.number LIKE ? OR c.name LIKE ? OR CAST(i.id AS CHAR) LIKE ?)';
@@ -56,8 +57,8 @@ final class InvoicePageQueries
     public function invoice(array $query): array
     {
         $id = (int)($query['id'] ?? 0);
-        $st = $this->db->prepare('SELECT i.*,c.name customer_name,c.mobile customer_mobile,c.national_id customer_national_id,c.address customer_address FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?');
-        $st->execute([$id]); $inv = $st->fetch();
+        $st = $this->db->prepare('SELECT i.*,c.name customer_name,c.mobile customer_mobile,c.national_id customer_national_id,c.address customer_address FROM invoices i JOIN customers c ON c.id=i.customer_id WHERE i.id=?' . ($this->isAdmin ? '' : ' AND i.owner_user_id=?'));
+        $st->execute($this->isAdmin ? [$id] : [$id,$this->actorUserId]); $inv = $st->fetch();
         if (!$inv) return compact('id', 'inv') + ['items' => [], 'status' => [], 'customerCredit' => 0, 'snap' => [], 'payments' => [], 'template' => 'classic', 'templateClass' => 'tpl-classic', 'docLabel' => ''];
         $customerSnap = json_decode((string)($inv['customer_snapshot'] ?? ''), true) ?: [];
         $it = $this->db->prepare('SELECT * FROM invoice_items WHERE invoice_id=? ORDER BY sort_order,id'); $it->execute([$id]); $items = $it->fetchAll();
