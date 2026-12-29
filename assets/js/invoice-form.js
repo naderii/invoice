@@ -5,6 +5,7 @@
 const form=document.getElementById('invoiceForm');
 if(!form)return;
 const linesBox=document.getElementById('lines');
+const ROWS='.line-row,.nf-row';
 const fmt=n=>n.toString().replace(/\B(?=(\d{3})+(?!\d))/g,',');
 const digitMap={'۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9','٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9'};
 const norm=s=>String(s??'').trim().replace(/[۰-۹٠-٩]/g,c=>digitMap[c]).replace(/٫/g,'.');
@@ -16,7 +17,7 @@ const roundDiv=(n,d)=>{const q=n/d,r=n%d;return r*2n>=d?q+1n:q;};
 function docType(){const sel=document.getElementById('invoiceDocType');return sel?sel.value:(form.dataset.docType||'INV');}
 
 function calculate(){
-  const rows=[...linesBox.querySelectorAll('.line-row')];
+  const rows=[...linesBox.querySelectorAll(ROWS)];
   const items=[];let incomplete=0;const notes=[];
   rows.forEach((row,idx)=>{
     const q=row.querySelector('[name="quantity[]"]'),p=row.querySelector('[name="unit_price[]"]'),d=row.querySelector('[name="line_discount[]"]'),
@@ -52,13 +53,13 @@ const el=id=>document.getElementById(id);
 function render(){
   const r=calculate();
   const set=(id,v)=>{const n=el(id);if(n)n.textContent=v;};
-  set('tSumNet',fmt(r.sumNet));set('tDiscount',fmt(r.gd));set('tTax',fmt(r.sumTax));set('tExtra',fmt(r.extra));set('tGrand',fmt(r.grand));set('tGrand2',fmt(r.grand));
+  set('tSumNet',fmt(r.sumNet));set('tDiscount',fmt(r.gd));set('tTax',fmt(r.sumTax));set('tExtra',fmt(r.extra));set('tGrand',fmt(r.grand));set('tGrand2',fmt(r.grand));set('tCount2',r.count.toLocaleString('fa-IR'));
   set('tCount',r.count.toLocaleString('fa-IR'));
   el('tDiscountRow')?.toggleAttribute('hidden',r.gd===0n);el('tExtraRow')?.toggleAttribute('hidden',r.extra===0n);
   el('tTaxRow')?.toggleAttribute('hidden',r.sumTax===0n&&docType()==='OFF');
   const words=el('tWords');if(words)words.textContent=r.grand>0n&&window.moneyToWords?window.moneyToWords(r.grand.toString())+' تومان':'';
   const err=el('tError');if(err){const msgs=[...r.notes];if(r.incomplete>0)msgs.push(`${r.incomplete.toLocaleString('fa-IR')} ردیف ناقص یا نامعتبر در جمع محاسبه نشد.`);err.hidden=msgs.length===0;err.textContent=msgs.join(' ');}
-  r.items.forEach(it=>{let chip=it.row.querySelector(':scope>.line-total');if(!chip){chip=document.createElement('div');chip.className='line-total';chip.innerHTML='<span>جمع ردیف</span><b>—</b>';const rm=it.row.querySelector(':scope>.line-remove');rm?it.row.insertBefore(chip,rm):it.row.appendChild(chip);}
+  r.items.forEach(it=>{const nt=it.row.querySelector('[data-line-total] b');if(nt){nt.textContent=it.ok?fmt(it.total):'—';if(it.ok)nt.dataset.ok='1';else delete nt.dataset.ok;return;}let chip=it.row.querySelector(':scope>.line-total');if(!chip){chip=document.createElement('div');chip.className='line-total';chip.innerHTML='<span>جمع ردیف</span><b>—</b>';const rm=it.row.querySelector(':scope>.line-remove');rm?it.row.insertBefore(chip,rm):it.row.appendChild(chip);}
     chip.querySelector('b').textContent=it.ok?fmt(it.total)+' تومان':'—';});
 }
 let raf=0;const schedule=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(render);};
@@ -70,7 +71,7 @@ schedule();
 /* ---------- بازیابی پس از خطای سرور ---------- */
 const DRAFT_KEY='invoice-form-draft:'+(form.querySelector('[name="action"]')?.value||'')+':'+(form.querySelector('[name="id"]')?.value||'new');
 function snapshot(){
-  const rows=[...linesBox.querySelectorAll('.line-row')].map(row=>({
+  const rows=[...linesBox.querySelectorAll(ROWS)].map(row=>({
     desc:row.querySelector('[name="description[]"]')?.value||'',qty:row.querySelector('[name="quantity[]"]')?.value||'',price:row.querySelector('[name="unit_price[]"]')?.value||'',
     disc:row.querySelector('[name="line_discount[]"]')?.value||'0',taxable:!!row.querySelector('input[type="checkbox"][name^="taxable"]')?.checked,rate:row.querySelector('[name="tax_rate[]"]')?.value||'',
     catalog:row.querySelector('select.catalog-picker')?.value||''}));
@@ -80,8 +81,8 @@ function snapshot(){
 form.addEventListener('submit',()=>{try{sessionStorage.setItem(DRAFT_KEY,JSON.stringify(snapshot()));}catch(_){}});
 function restore(d){
   const need=d.rows.length;let guard=0;
-  while(linesBox.querySelectorAll('.line-row').length<need&&guard++<200&&typeof window.addLine==='function')window.addLine();
-  const rows=[...linesBox.querySelectorAll('.line-row')];
+  while(linesBox.querySelectorAll(ROWS).length<need&&guard++<200&&typeof window.addLine==='function')window.addLine();
+  const rows=[...linesBox.querySelectorAll(ROWS)];
   const fire=n=>{n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));};
   d.rows.forEach((v,i)=>{const row=rows[i];if(!row)return;
     const put=(sel,val)=>{const n=row.querySelector(sel);if(n){n.value=val;fire(n);}};

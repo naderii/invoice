@@ -49,7 +49,7 @@ final class InvoiceAccessControl
             'home'=>'dashboard.view', 'reports'=>'reports.view', 'customers'=>'customers.view',
             'catalog'=>'catalog.view', 'new'=>'invoices.create', 'edit'=>'invoices.edit',
             'invoices'=>'invoices.view', 'invoice'=>'invoices.view', 'settings'=>'settings.manage',
-            'users'=>'users.manage', 'system'=>'sms.manage',
+            'users'=>'users.manage', 'system'=>'sms.manage', 'account'=>'account.view',
         ][$page] ?? null;
     }
 

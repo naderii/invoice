@@ -388,6 +388,38 @@ $test('Password recovery stores only hashed OTPs and invalidates prior sessions'
     foreach (['password_verify($code','session_version=session_version+1','used_at=NOW()'] as $needle) if (!str_contains($reset,$needle)) throw new RuntimeException('OTP verification/session invalidation missing: '.$needle);
 });
 
+$test('Password recovery is SMS OTP only and exposes a mobile-friendly code field', static function () use ($root): void {
+    $forgot=(string)file_get_contents($root.'/public/forgot-password.php');
+    $reset=(string)file_get_contents($root.'/public/reset-password.php');
+    if (!str_contains($forgot, '$sms->sendOtp($mobile,$code)')) throw new RuntimeException('Password recovery must send OTP by SMS.');
+    if (preg_match('/\bmail\s*\(/i', $forgot.$reset)) throw new RuntimeException('Password recovery must not send email links.');
+    if (!str_contains($forgot, 'autocomplete="one-time-code"')) throw new RuntimeException('OTP autofill hint is missing.');
+    if (!str_contains($reset, "preg_match_all('/[\\s\\S]/u'")) throw new RuntimeException('Password length must count Unicode characters.');
+});
+
+$test('Password recovery page has responsive two-step UX without changing OTP flow', static function () use ($root): void {
+    $forgot=(string)file_get_contents($root.'/public/forgot-password.php');
+    $css=(string)file_get_contents($root.'/assets/app.css');
+    foreach (['recovery-step','step-one-title','step-two-title','autocomplete="one-time-code"','reset-password-confirm','$sms->sendOtp($mobile,$code)','password_hash((string)$code'] as $needle) {
+        if (!str_contains($forgot,$needle)) throw new RuntimeException('Recovery UI/OTP behavior missing: '.$needle);
+    }
+    foreach (['.recovery-page','.recovery-password-grid','@media(max-width:560px)'] as $needle) {
+        if (!str_contains($css,$needle)) throw new RuntimeException('Responsive recovery styling missing: '.$needle);
+    }
+    if (preg_match('/\\bmail\\s*\\(/i', $forgot)) throw new RuntimeException('Recovery page must not send email.');
+});
+
+$test('Every user can change their own password without elevated permissions', static function () use ($root): void {
+    $handler=(string)file_get_contents($root.'/src/Http/PostActionHandler.php');
+    $access=(string)file_get_contents($root.'/src/Security/AccessControl.php');
+    $app=(string)file_get_contents($root.'/public/app.php');
+    $view=(string)file_get_contents($root.'/views/pages/account.php');
+    foreach (['change_password','password_verify($currentPassword','session_version','password_change','session_regenerate_id(true)'] as $needle) if (!str_contains($handler,$needle)) throw new RuntimeException('Self-service password change behavior missing: '.$needle);
+    if (!str_contains($access, "'account'=>'account.view'")) throw new RuntimeException('Account route is not registered.');
+    if (!str_contains($app, "pageContext['page'] === 'account'")) throw new RuntimeException('Account page route is missing.');
+    foreach (['current_password','new_password','new_password_confirm'] as $field) if (!str_contains($view, 'name="'.$field.'"')) throw new RuntimeException('Account password form field missing: '.$field);
+});
+
 $test('Invoice sharing uses high-entropy hashed expiring tokens and a read-only public endpoint', static function () use ($root): void {
     $handler=(string)file_get_contents($root.'/src/Http/InvoiceShareHandler.php');
     $public=(string)file_get_contents($root.'/public/share.php');
@@ -441,6 +473,24 @@ $test('Role permission implications and post-login destination prevent dead-end 
         if (!str_contains($access,$source) || !str_contains($access,$target)) throw new RuntimeException('Permission implication missing for '.$source);
     }
     if (!str_contains($login,'$destinations=') || !str_contains($login,'InvoiceAccessControl::has')) throw new RuntimeException('Login must redirect to a page the role can access.');
+});
+
+$test('Invoice create and edit forms share responsive line-item layout rules', static function () use ($root): void {
+    $css=(string)file_get_contents($root.'/assets/app.css');
+    $new=(string)file_get_contents($root.'/views/pages/new.php');
+    $edit=(string)file_get_contents($root.'/views/pages/edit.php');
+    foreach (['@media (min-width:721px) and (max-width:1100px)', '.line-row{grid-template-columns:repeat(6,minmax(0,1fr))', '.line-row{grid-template-columns:repeat(2,minmax(0,1fr))', '.line-total{grid-column:1/-1'] as $needle) {
+        if (!str_contains($css,$needle)) throw new RuntimeException('Responsive invoice layout rule missing: '.$needle);
+    }
+    foreach ([$new,$edit] as $view) {
+        if ((!str_contains($view,'class="line-row"') && !str_contains($view,'class="line-row line-row--redesign"') && !str_contains($view,'class="nf-row"')) || !str_contains($view,'name="quantity[]"') || !str_contains($view,'name="unit_price[]"')) {
+            throw new RuntimeException('Create/edit invoice form lost a required line-item field.');
+        }
+    }
+    $version=require $root.'/config/version.php';
+    if (($version['version']??'')!=='1.11.8') throw new RuntimeException('Invoice redesign release version is not 1.11.8.');
+    foreach (['nf-fields','nf-disc','nf-tax','nf-sum','nf-grand','nf-bar','data-catalog-search'] as $needle) if (!str_contains($new,$needle)) throw new RuntimeException('Redesigned invoice form element missing: '.$needle);
+    if (str_contains($new,'mini-total') || str_contains($new,'invoice-aside')) throw new RuntimeException('Old cramped summary layout must not remain in new invoice page.');
 });
 
 fwrite(STDOUT, "\nTests: {$passed} passed, {$failed} failed\n");

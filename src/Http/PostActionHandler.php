@@ -14,9 +14,42 @@ final class InvoicePostActionHandler
 if ($_SERVER['REQUEST_METHOD']==='POST') {
     check_csrf();
     $permission = InvoiceAccessControl::actionPermission($action);
-    if ($permission === null) { http_response_code(400); exit('عملیات نامعتبر است.'); }
-    InvoiceAccessControl::require($db, $permission);
+    if ($permission === null && $action !== 'change_password') { http_response_code(400); exit('عملیات نامعتبر است.'); }
+    if ($permission !== null) InvoiceAccessControl::require($db, $permission);
     try {
+        if ($action === 'change_password') {
+            $currentPassword = (string)($_POST['current_password'] ?? '');
+            $newPassword = (string)($_POST['new_password'] ?? '');
+            $confirmPassword = (string)($_POST['new_password_confirm'] ?? '');
+            $newLength = preg_match_all('/[\s\S]/u', $newPassword, $passwordChars);
+            if ($currentPassword === '' || $newLength === false || $newLength < 12 || strlen($newPassword) > 4096 || !hash_equals($newPassword, $confirmPassword)) {
+                throw new \Invoice\InvoiceValidationException('رمز جدید باید حداقل ۱۲ نویسه باشد و تکرار آن دقیقاً مطابقت داشته باشد.');
+            }
+            $db->beginTransaction();
+            try {
+                $q = $db->prepare('SELECT password_hash,session_version FROM users WHERE id=? AND is_active=1 LIMIT 1 FOR UPDATE');
+                $q->execute([$actor]);
+                $account = $q->fetch(PDO::FETCH_ASSOC);
+                if (!$account || !password_verify($currentPassword, (string)$account['password_hash'])) {
+                    throw new \Invoice\InvoiceValidationException('رمز عبور فعلی صحیح نیست.');
+                }
+                if (password_verify($newPassword, (string)$account['password_hash'])) {
+                    throw new \Invoice\InvoiceValidationException('رمز جدید باید با رمز فعلی متفاوت باشد.');
+                }
+                $nextSessionVersion = (int)$account['session_version'] + 1;
+                $db->prepare('UPDATE users SET password_hash=?,session_version=? WHERE id=?')->execute([password_hash($newPassword, PASSWORD_DEFAULT), $nextSessionVersion, $actor]);
+                $db->prepare("INSERT INTO audit_logs(actor_user_id,action,entity,entity_id,detail,created_at) VALUES(?, 'password_change', 'user', ?, '{}', NOW())")->execute([$actor, $actor]);
+                $db->commit();
+            } catch (Throwable $e) {
+                if ($db->inTransaction()) $db->rollBack();
+                throw $e;
+            }
+            session_regenerate_id(true);
+            $_SESSION['session_version'] = $nextSessionVersion;
+            $_SESSION['csrf'] = bin2hex(random_bytes(32));
+            flash_set('رمز عبور با موفقیت تغییر کرد. نشست‌های دیگر این حساب باطل شدند.');
+            go('app.php?page=account');
+        }
         if (in_array($action, ['user_save','user_toggle','role_save'], true)) {
             InvoiceUserManagementHandler::handle($db, $actor, $action);
         }

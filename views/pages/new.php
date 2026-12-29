@@ -1,66 +1,109 @@
 <?php
-?>
-<div class="invoice-intro">
-  <div><span class="eyebrow">سند جدید</span><h2>اطلاعات سند و اقلام</h2><p>مشتری را انتخاب کنید؛ اگر در فهرست نبود، همین‌جا بسازید. جمع مبالغ هم‌زمان با تایپ محاسبه می‌شود.</p></div>
-  <div class="invoice-intro-icon" aria-hidden="true"><?=ui_icon('file','lg')?></div>
-</div>
-<div class="invoice-layout">
-<div class="invoice-main">
-<form method="post" class="card invoice-create-card" id="invoiceForm">
-<input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="invoice_create"><input type="hidden" name="return" value="app.php?page=new">
-<div class="formgrid invoice-meta-grid">
-  <label class="customer-field">مشتری <span class="required-mark">*</span>
-    <span class="field-with-action"><select name="customer_id" id="invoiceCustomer" data-can-create="<?=InvoiceAccessControl::has($db,$actor,'customers.manage')?'1':'0'?>" required><option value="">انتخاب مشتری</option><?php foreach($customers as $c):?><option value="<?=$c['id']?>"><?=h($c['name'])?><?=!empty($c['mobile'])?' · '.h($c['mobile']):''?><?=!empty($c['national_id'])?' · '.h($c['national_id']):''?><?=!empty($c['economic_code'])?' · '.h($c['economic_code']):''?></option><?php endforeach?></select><?php if(InvoiceAccessControl::has($db,$actor,'customers.manage')):?><button type="button" class="btn light sm" onclick="openQuickModal('customer')" aria-haspopup="dialog"><?=ui_icon('plus','sm')?> مشتری جدید</button><?php endif?></span>
-    <small class="field-help">با تایپ نام، موبایل یا شناسه جست‌وجو کنید.</small>
+$canCust=InvoiceAccessControl::has($db,$actor,'customers.manage');
+$canCat=InvoiceAccessControl::has($db,$actor,'catalog.manage');
+$nfRow=function(string $k): string {
+    ob_start(); ?>
+<article class="nf-row">
+  <input type="hidden" name="row_key[]" value="<?=h($k)?>">
+  <span class="nf-idx" aria-hidden="true"></span>
+  <label class="nf-f nf-desc"><span class="nf-lab">شرح کالا یا خدمت</span>
+    <input name="description[]" required maxlength="500" autocomplete="off" data-catalog-search placeholder="شرح کالا یا خدمت — برای جست‌وجو در فهرست تایپ کنید">
   </label>
-  <label>نوع سند
-    <select name="type" id="invoiceDocType"><option value="INV">فاکتور رسمی</option><option value="PRO">پیش‌فاکتور</option><option value="OFF">فاکتور غیررسمی</option></select>
-    <small class="field-help" id="docTypeHelp">نوع سند را متناسب با کاربرد انتخاب کنید.</small>
-  </label>
-</div>
-<div class="invoice-section-title">
-  <div><span class="eyebrow">مرحله ۲ از ۲</span><h2>اقلام و مبالغ</h2><p>کالا را از فهرست انتخاب کنید یا شرح و قیمت را دستی وارد کنید.</p></div>
-  <div class="invoice-toolbar-actions"><?php if(InvoiceAccessControl::has($db,$actor,'catalog.manage')):?><button type="button" class="btn light sm" onclick="openQuickModal('catalog')" aria-haspopup="dialog"><?=ui_icon('plus','sm')?> کالای جدید</button><?php endif?><button type="button" class="btn gray sm" onclick="addLine()"><?=ui_icon('plus','sm')?> ردیف جدید</button></div>
-</div>
-<div id="lines" class="invoice-lines">
-<div class="line-row">
-  <input type="hidden" name="row_key[]" value="0">
-  <label class="wide">کالا / خدمت از فهرست<select class="catalog-picker" data-can-create="<?=InvoiceAccessControl::has($db,$actor,'catalog.manage')?'1':'0'?>" onchange="pickCatalogItem(this)"><option value="">انتخاب از فهرست (اختیاری)</option><?php foreach($invoiceCatalog as $ci):?><option value="<?=$ci['id']?>"><?=($ci['item_type']==='product'?'کالا':'خدمت')?> · <?=h($ci['name'])?><?= $ci['sku']?' · '.h($ci['sku']):''?> · <?=((int)$ci['sale_price']>0?money_fa((int)$ci['sale_price']).' تومان':'قیمت تعریف نشده')?> </option><?php endforeach?></select></label>
-  <label class="wide">شرح کالا / خدمت<input name="description[]" required maxlength="500" placeholder="مثلاً نصب و راه‌اندازی سوئیچ"></label>
-  <label>تعداد<input name="quantity[]" value="1" required inputmode="decimal"></label>
-  <label>قیمت واحد (تومان)<input name="unit_price[]" value="0" required inputmode="numeric"></label>
-  <label class="discount-field" hidden>تخفیف ردیف<input name="line_discount[]" value="0" inputmode="numeric"></label>
-  <label class="tax-field check"><input type="checkbox" name="taxable[0]" value="1"> مشمول مالیات</label>
-  <label class="tax-field">نرخ (درصد)<input name="tax_rate[]" value="10" inputmode="decimal"></label>
-  <button type="button" class="btn gray sm line-remove" onclick="removeLine(this)" aria-label="حذف این ردیف"><?=ui_icon('trash','sm')?> حذف</button>
-</div>
-</div>
-<div class="invoice-options">
-  <div class="invoice-option-item"><div><strong>تخفیف کلی</strong><small>در صورت نیاز، تخفیف روی کل سند اعمال کنید.</small></div><label id="globalDiscountWrap">مبلغ تخفیف کلی (تومان)<input name="global_discount" value="0" inputmode="numeric"></label></div>
-  <div class="invoice-option-item"><div><strong>هزینه جانبی</strong><small>مانند حمل، بسته‌بندی یا نصب خارج از ردیف‌ها.</small></div><label>هزینه جانبی (تومان)<input name="extra_cost" value="0" inputmode="numeric"></label></div>
-</div>
-<label class="notes-field">توضیحات (اختیاری)<textarea name="notes" rows="2" placeholder="توضیحات یا شرایطی که باید در سند درج شود..."></textarea></label>
-<div class="invoice-submit-bar"><div class="muted">مبالغ را به تومان وارد کنید. پیش‌نویس قبل از صدور قابل ویرایش است.</div><div class="actions"><a class="btn gray" href="app.php">انصراف</a><button class="btn green" type="submit">ذخیره پیش‌نویس و ادامه <?=ui_icon('arrow','sm')?></button></div></div>
-<div class="keyboard-hint"><b>راهنمای صفحه‌کلید:</b> <span class="kbd">Enter</span> فیلد بعدی · <span class="kbd">Shift</span>+<span class="kbd">Enter</span> فیلد قبلی · <span class="kbd">↑</span> <span class="kbd">↓</span> انتخاب پیشنهاد · <span class="kbd">Alt</span>+<span class="kbd">N</span> ردیف جدید · <span class="kbd">Ctrl</span>+<span class="kbd">S</span> ذخیره</div>
-</form>
-</div>
-<div class="mini-total no-print" aria-hidden="true"><span>مبلغ نهایی</span><b><span id="tGrand2">0</span> تومان</b></div>
-<aside class="invoice-aside no-print" aria-label="خلاصه مبالغ">
-  <div class="card totals-card" id="totalsCard">
-    <h3><?=ui_icon('calc')?> خلاصه مبالغ <span class="muted" style="margin-inline-start:auto"><span id="tCount">۰</span> ردیف</span></h3>
-    <div class="totals-row"><span>جمع ردیف‌ها (پس از تخفیف ردیف)</span><b id="tSumNet">0</b></div>
-    <div class="totals-row minus" id="tDiscountRow" hidden><span>تخفیف کلی</span><b>− <span id="tDiscount">0</span></b></div>
-    <div class="totals-row" id="tTaxRow"><span>مالیات</span><b id="tTax">0</b></div>
-    <div class="totals-row" id="tExtraRow" hidden><span>هزینه جانبی</span><b id="tExtra">0</b></div>
-    <div class="totals-grand"><span>مبلغ نهایی</span><b><span id="tGrand">0</span> <small>تومان</small></b></div>
-    <div class="totals-words" id="tWords" aria-live="polite"></div>
-    <div class="totals-error" id="tError" role="status" hidden></div>
-    <div class="actions"><button class="btn green" type="submit" form="invoiceForm" style="flex:1">ذخیره پیش‌نویس <?=ui_icon('arrow','sm')?></button></div>
-    <p class="muted" style="margin:12px 0 0">این مبالغ پیش‌نمایش است؛ محاسبهٔ نهایی هنگام ذخیره در سرور انجام می‌شود.</p>
+  <div class="nf-fields">
+    <label class="nf-f nf-qty"><span class="nf-lab">تعداد</span><input name="quantity[]" value="1" required inputmode="decimal"></label>
+    <label class="nf-f nf-price"><span class="nf-lab">قیمت واحد (تومان)</span><input name="unit_price[]" value="0" required inputmode="numeric"></label>
+    <label class="nf-f nf-disc"><span class="nf-lab">تخفیف ردیف</span><input name="line_discount[]" value="0" inputmode="numeric"></label>
+    <div class="nf-f nf-tax tax-field">
+      <label class="nf-switch"><input type="checkbox" name="taxable[<?=h($k)?>]" value="1"><span>مالیات</span></label>
+      <input class="nf-rate" name="tax_rate[]" value="10" inputmode="decimal" aria-label="نرخ مالیات (درصد)"><span class="nf-pct" aria-hidden="true">٪</span>
+    </div>
+    <div class="nf-f nf-total" data-line-total><span class="nf-lab">جمع ردیف</span><b>—</b></div>
   </div>
-</aside>
-</div>
+  <div class="nf-acts">
+    <button type="button" class="nf-icon-btn" onclick="duplicateLine(this)" aria-label="کپی این ردیف" title="کپی ردیف"><?=ui_icon('copy','sm')?></button>
+    <button type="button" class="nf-icon-btn nf-del" onclick="removeLine(this)" aria-label="حذف این ردیف" title="حذف ردیف"><?=ui_icon('trash','sm')?></button>
+  </div>
+</article>
+<?php return (string)ob_get_clean();
+};
+?>
+<form method="post" class="nf" id="invoiceForm">
+  <input type="hidden" name="csrf" value="<?=h(csrf())?>">
+  <input type="hidden" name="action" value="invoice_create">
+  <input type="hidden" name="return" value="app.php?page=new">
 
+  <section class="nf-card nf-top" aria-label="اطلاعات سند">
+    <div class="nf-field">
+      <span class="nf-label" id="custLabel">مشتری <span class="required-mark">*</span></span>
+      <span class="field-with-action">
+        <select name="customer_id" id="invoiceCustomer" aria-labelledby="custLabel" data-can-create="<?=$canCust?'1':'0'?>" required>
+          <option value="">انتخاب مشتری</option>
+          <?php foreach($customers as $c):?><option value="<?=$c['id']?>"><?=h($c['name'])?><?=!empty($c['mobile'])?' · '.h($c['mobile']):''?><?=!empty($c['national_id'])?' · '.h($c['national_id']):''?><?=!empty($c['economic_code'])?' · '.h($c['economic_code']):''?></option><?php endforeach?>
+        </select>
+        <?php if($canCust):?><button type="button" class="btn light sm" onclick="openQuickModal('customer')" aria-haspopup="dialog"><?=ui_icon('plus','sm')?> مشتری جدید</button><?php endif?>
+      </span>
+    </div>
+    <div class="nf-field">
+      <span class="nf-label" id="docTypeLabel">نوع سند</span>
+      <input type="hidden" name="type" id="invoiceDocType" value="INV">
+      <div class="nf-seg" role="radiogroup" aria-labelledby="docTypeLabel">
+        <button type="button" role="radio" aria-checked="true" data-type="INV">فاکتور رسمی</button>
+        <button type="button" role="radio" aria-checked="false" data-type="PRO">پیش‌فاکتور</button>
+        <button type="button" role="radio" aria-checked="false" data-type="OFF">غیررسمی</button>
+      </div>
+      <small class="field-help" id="docTypeHelp"></small>
+    </div>
+  </section>
+
+  <section class="nf-card" aria-labelledby="itemsTitle">
+    <div class="nf-head">
+      <div><h2 id="itemsTitle">اقلام</h2><p>کالا یا خدمت را تایپ کنید تا از فهرست پیدا شود؛ قیمت خودکار پر می‌شود.</p></div>
+      <div class="nf-head-actions">
+        <?php if($canCat):?><button type="button" class="btn light sm" onclick="openQuickModal('catalog')" aria-haspopup="dialog"><?=ui_icon('plus','sm')?> کالای جدید</button><?php endif?>
+        <button type="button" class="btn sm" onclick="addLine()"><?=ui_icon('plus','sm')?> افزودن ردیف</button>
+      </div>
+    </div>
+    <div class="nf-cols" aria-hidden="true">
+      <span></span><span>شرح کالا / خدمت</span><span>تعداد</span><span>قیمت واحد</span><span>تخفیف</span><span class="tax-field">مالیات</span><span>جمع ردیف</span><span></span>
+    </div>
+    <div id="lines" class="nf-rows" data-can-create-catalog="<?=$canCat?'1':'0'?>">
+<?=$nfRow('0')?>
+    </div>
+    <button type="button" class="nf-add" onclick="addLine()"><?=ui_icon('plus')?> افزودن ردیف دیگر</button>
+  </section>
+
+  <div class="nf-bottom">
+    <section class="nf-card" aria-labelledby="adjTitle">
+      <div class="nf-head"><div><h2 id="adjTitle">تخفیف، هزینه و توضیحات</h2><p>همه اختیاری هستند.</p></div></div>
+      <div class="nf-adj">
+        <label>تخفیف کلی (تومان)<input name="global_discount" value="0" inputmode="numeric"><small class="field-help">بین ردیف‌ها تقسیم می‌شود.</small></label>
+        <label>هزینه جانبی (تومان)<input name="extra_cost" value="0" inputmode="numeric"><small class="field-help">مثل حمل یا بسته‌بندی.</small></label>
+      </div>
+      <label class="nf-notes">توضیحات سند<textarea name="notes" rows="3" placeholder="شرایط پرداخت، مهلت اعتبار یا هر نکته‌ای که باید روی سند چاپ شود"></textarea></label>
+    </section>
+
+    <section class="nf-sum" id="totalsCard" aria-label="خلاصه مبالغ">
+      <div class="nf-sum-head"><h2>خلاصه مبلغ</h2><span><b id="tCount">۰</b> قلم معتبر</span></div>
+      <div class="nf-sum-rows">
+        <div class="totals-row"><span>جمع ردیف‌ها (پس از تخفیف ردیفی)</span><b id="tSumNet">۰</b></div>
+        <div class="totals-row minus" id="tDiscountRow" hidden><span>تخفیف کلی</span><b>− <span id="tDiscount">۰</span></b></div>
+        <div class="totals-row" id="tTaxRow"><span>مالیات و عوارض</span><b id="tTax">۰</b></div>
+        <div class="totals-row" id="tExtraRow" hidden><span>هزینه جانبی</span><b id="tExtra">۰</b></div>
+      </div>
+      <div class="nf-grand"><span>مبلغ قابل پرداخت</span><strong><span id="tGrand">۰</span> <small>تومان</small></strong></div>
+      <div class="totals-words" id="tWords" aria-live="polite"></div>
+      <div class="totals-error" id="tError" role="status" hidden></div>
+      <p class="nf-sum-note">این مبلغ پیش‌نمایش است؛ محاسبه نهایی هنگام ذخیره در سرور انجام می‌شود.</p>
+    </section>
+  </div>
+
+  <div class="nf-bar">
+    <div class="nf-bar-sum"><small><span id="tCount2">۰</span> قلم · مبلغ نهایی</small><b><span id="tGrand2">۰</span> <i>تومان</i></b></div>
+    <div class="nf-bar-actions"><a class="btn gray nf-cancel" href="app.php">انصراف</a><button class="btn green" type="submit">ذخیره پیش‌نویس <?=ui_icon('arrow','sm')?></button></div>
+  </div>
+  <p class="keyboard-hint nf-kbd"><b>راهنمای صفحه‌کلید:</b> <span class="kbd">Enter</span> فیلد بعدی · <span class="kbd">Alt</span>+<span class="kbd">N</span> ردیف جدید · <span class="kbd">Ctrl</span>+<span class="kbd">S</span> ذخیره</p>
+  <template id="nfRowTpl"><?=$nfRow('__K__')?></template>
+</form>
 
 <dialog class="quick-dialog" id="quickCreateDialog" aria-labelledby="quickDialogTitle">
   <form id="quickCreateForm" method="dialog" novalidate>
@@ -82,8 +125,7 @@
 <div class="ui-toast" id="invoiceToast" role="status" aria-live="polite" hidden></div>
 <script>
 const invoiceCatalog=<?=json_encode(array_map(static fn($x)=>['id'=>(int)$x['id'],'type'=>$x['item_type'],'name'=>$x['name'],'unit'=>$x['unit'],'price'=>(int)$x['sale_price'],'sku'=>$x['sku']],$invoiceCatalog),JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_APOS|JSON_HEX_AMP|JSON_HEX_QUOT)?>;
-const trashIcon=<?=json_encode(ui_icon('trash','sm'))?>;
-let lineNo=1, activeInvoiceRow=document.querySelector('#lines .line-row');
+let lineNo=1, activeInvoiceRow=document.querySelector('#lines .nf-row');
 const quickDialog=document.getElementById('quickCreateDialog'),quickForm=document.getElementById('quickCreateForm');
 let quickDialogReturnFocus=null;
 function toast(message){const el=document.getElementById('invoiceToast');el.textContent=message;el.hidden=false;clearTimeout(window.invoiceToastTimer);window.invoiceToastTimer=setTimeout(()=>el.hidden=true,3200);}
@@ -92,16 +134,77 @@ function closeQuickModal(){if(quickDialog.open)quickDialog.close();const target=
 quickDialog.addEventListener('click',e=>{if(e.target===quickDialog)closeQuickModal();});
 document.addEventListener('invoice:quick-create',e=>openQuickModal(e.detail.kind,e.detail.query||''));
 document.getElementById('quickCustomerType').addEventListener('change',e=>{document.getElementById('quickCustomerNameLabel').firstChild.textContent=e.target.value==='company'?'نام شرکت ':'نام و نام خانوادگی ';document.getElementById('quickCustomerName').placeholder=e.target.value==='company'?'نام شرکت':'نام مشتری';});
-document.getElementById('quickCreateForm').addEventListener('submit',async e=>{e.preventDefault();const kind=quickForm.dataset.kind,error=document.getElementById('quickDialogError'),submit=document.getElementById('quickDialogSubmit');error.hidden=true;const name=kind==='customer'?document.getElementById('quickCustomerName').value.trim():document.getElementById('quickItemName').value.trim();if(!name){error.textContent='وارد کردن نام الزامی است.';error.hidden=false;return;}submit.disabled=true;submit.textContent='در حال ثبت...';try{const data=kind==='customer'?{name,mobile:document.getElementById('quickCustomerMobile').value.trim(),customer_type:document.getElementById('quickCustomerType').value}:{name,item_type:document.getElementById('quickItemType').value,sale_price:document.getElementById('quickItemPrice').value,unit:document.getElementById('quickItemUnit').value};const x=await quickPost(kind==='customer'?'invoice_ajax_customer':'invoice_ajax_catalog',data);if(kind==='customer'){const sel=document.getElementById('invoiceCustomer');sel.add(new Option(x.name+(x.mobile?' · '+x.mobile:''),x.id,true,true));sel.value=String(x.id);const customerSearch=sel.parentElement.querySelector('.smart-combo input');if(customerSearch)customerSearch.value=x.name+(x.mobile?' · '+x.mobile:'');sel.dispatchEvent(new Event('change',{bubbles:true}));}else{invoiceCatalog.push(x);document.querySelectorAll('.catalog-picker').forEach(sel=>sel.add(new Option((x.type==='product'?'کالا':'خدمت')+' · '+x.name+' · '+Number(x.price).toLocaleString('fa-IR')+' تومان',x.id)));const row=activeInvoiceRow?.isConnected?activeInvoiceRow:document.querySelector('#lines .line-row:last-child');const picker=row?.querySelector('.catalog-picker');if(picker){picker.value=String(x.id);const catalogSearch=picker.parentElement.querySelector('.smart-combo input');if(catalogSearch)catalogSearch.value=(x.type==='product'?'کالا':'خدمت')+' · '+x.name;pickCatalogItem(picker);row.querySelector('[name="quantity[]"]').focus();}}closeQuickModal();toast(kind==='customer'?'مشتری ثبت و برای فاکتور انتخاب شد.':'کالا/خدمت ثبت و به ردیف فعال اضافه شد.');}catch(err){error.textContent=err.message||'ثبت انجام نشد. دوباره تلاش کنید.';error.hidden=false;}finally{submit.disabled=false;submit.textContent=kind==='customer'?'ثبت و انتخاب مشتری':'ثبت و افزودن به ردیف';}});
 async function quickPost(action,data){const fd=new FormData();fd.append('csrf',<?=json_encode(csrf())?>);fd.append('action',action);Object.entries(data).forEach(([k,v])=>fd.append(k,v));const r=await fetch('app.php?page=new',{method:'POST',body:fd,headers:{'X-Requested-With':'XMLHttpRequest'}});let j;try{j=await r.json();}catch(_){throw new Error('پاسخ سرور قابل خواندن نیست؛ وضعیت ورود و اتصال را بررسی کنید.');}if(!r.ok||!j.ok)throw new Error(j.error||'ثبت ناموفق بود');return j;}
-function pickCatalogItem(select){const item=invoiceCatalog.find(x=>String(x.id)===select.value);if(!item)return;const row=select.closest('.line-row');row.querySelector('[name="description[]"]').value=item.name+(item.unit?' (واحد: '+item.unit+')':'');const priceInput=row.querySelector('[name="unit_price[]"]');priceInput.value=String(item.price);window.updateMoneyWords?.(priceInput);}
-const canCreateCatalog=<?=InvoiceAccessControl::has($db,$actor,'catalog.manage')?'true':'false'?>;
-function addLine(){const n=lineNo++,d=document.createElement('div');d.className='line-row';d.innerHTML=`<input type="hidden" name="row_key[]" value="${n}"><label class="wide">کالا / خدمت از فهرست<select class="catalog-picker" data-can-create="${canCreateCatalog?'1':'0'}" onchange="pickCatalogItem(this)"><option value="">انتخاب از فهرست (اختیاری)</option>${invoiceCatalog.map(x=>`<option value="${x.id}">${x.type==='product'?'کالا':'خدمت'} · ${escapeHtml(x.name)} · ${Number(x.price)>0?Number(x.price).toLocaleString('fa-IR')+' تومان':'قیمت تعریف نشده'}</option>`).join('')}</select></label><label class="wide">شرح کالا / خدمت<input name="description[]" required maxlength="500" placeholder="شرح کالا یا خدمت"></label><label>تعداد<input name="quantity[]" value="1" required inputmode="decimal"></label><label>قیمت واحد (تومان)<input name="unit_price[]" value="0" required inputmode="numeric"></label><label class="discount-field" hidden>تخفیف ردیف<input name="line_discount[]" value="0" inputmode="numeric"></label><label class="tax-field check"><input type="checkbox" name="taxable[${n}]" value="1"> مشمول مالیات</label><label class="tax-field">نرخ (درصد)<input name="tax_rate[]" value="10" inputmode="decimal"></label><button type="button" class="btn gray sm line-remove" onclick="removeLine(this)" aria-label="حذف این ردیف">${trashIcon} حذف</button>`;document.getElementById('lines').appendChild(d);if(document.getElementById('invoiceDocType').value==='OFF')d.querySelectorAll('.tax-field').forEach(el=>el.hidden=true);activeInvoiceRow=d;d.scrollIntoView({behavior:'smooth',block:'nearest'});setTimeout(()=>{const search=d.querySelector('.smart-combo input');(search||d.querySelector('.catalog-picker'))?.focus();},30);}
-function removeLine(button){const rows=document.querySelectorAll('#lines .line-row');if(rows.length<=1){toast('حداقل یک ردیف باید در فاکتور باقی بماند.');return;}const row=button.closest('.line-row');const next=row.nextElementSibling||row.previousElementSibling;row.remove();activeInvoiceRow=next;}
-document.getElementById('lines').addEventListener('focusin',e=>{activeInvoiceRow=e.target.closest('.line-row')||activeInvoiceRow;});
 function escapeHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-function syncInvoiceType(){const off=document.getElementById('invoiceDocType').value==='OFF';document.querySelectorAll('.tax-field').forEach(el=>{el.hidden=off;if(off){const c=el.querySelector('input[type="checkbox"]');if(c)c.checked=false;}});document.getElementById('docTypeHelp').textContent=off?'فاکتور غیررسمی است؛ مالیات برای آن محاسبه نمی‌شود.':'مالیات فقط در صورت انتخاب مشمولیت برای ردیف اعمال می‌شود.';}
-document.getElementById('invoiceDocType').addEventListener('change',syncInvoiceType);syncInvoiceType();
+document.getElementById('quickCreateForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const kind=quickForm.dataset.kind,error=document.getElementById('quickDialogError'),submit=document.getElementById('quickDialogSubmit');
+  error.hidden=true;
+  const name=(kind==='customer'?document.getElementById('quickCustomerName'):document.getElementById('quickItemName')).value.trim();
+  if(!name){error.textContent='وارد کردن نام الزامی است.';error.hidden=false;return;}
+  submit.disabled=true;submit.textContent='در حال ثبت...';
+  try{
+    const data=kind==='customer'
+      ?{name,mobile:document.getElementById('quickCustomerMobile').value.trim(),customer_type:document.getElementById('quickCustomerType').value}
+      :{name,item_type:document.getElementById('quickItemType').value,sale_price:document.getElementById('quickItemPrice').value,unit:document.getElementById('quickItemUnit').value};
+    const x=await quickPost(kind==='customer'?'invoice_ajax_customer':'invoice_ajax_catalog',data);
+    if(kind==='customer'){
+      const sel=document.getElementById('invoiceCustomer'),label=x.name+(x.mobile?' · '+x.mobile:'');
+      sel.add(new Option(label,x.id,true,true));sel.value=String(x.id);
+      const box=sel.parentElement.querySelector('.smart-combo input');if(box)box.value=label;
+      sel.dispatchEvent(new Event('change',{bubbles:true}));
+    }else{
+      invoiceCatalog.push(x);
+      const row=activeInvoiceRow?.isConnected?activeInvoiceRow:document.querySelector('#lines .nf-row:last-child');
+      if(row){window.applyCatalogItem(row,x);row.querySelector('[name="quantity[]"]').focus();}
+    }
+    closeQuickModal();
+    toast(kind==='customer'?'مشتری ثبت و برای فاکتور انتخاب شد.':'کالا یا خدمت ثبت و در ردیف فعال قرار گرفت.');
+  }catch(err){error.textContent=err.message||'ثبت انجام نشد. دوباره تلاش کنید.';error.hidden=false;}
+  finally{submit.disabled=false;submit.textContent=kind==='customer'?'ثبت و انتخاب مشتری':'ثبت و افزودن به ردیف';}
+});
 
+/* ---- ردیف‌ها ---- */
+const linesBox=document.getElementById('lines');
+function isOff(){return document.getElementById('invoiceDocType').value==='OFF';}
+function addLine(opts){
+  const n=lineNo++,holder=document.createElement('div');
+  holder.innerHTML=document.getElementById('nfRowTpl').innerHTML.split('__K__').join(String(n)).trim();
+  const row=holder.firstElementChild;
+  linesBox.appendChild(row);
+  if(isOff())row.querySelectorAll('.tax-field').forEach(el=>el.hidden=true);
+  activeInvoiceRow=row;
+  if(!(opts&&opts.silent)){row.scrollIntoView({behavior:'smooth',block:'nearest'});setTimeout(()=>row.querySelector('[name="description[]"]').focus({preventScroll:true}),30);}
+  return row;
+}
+function duplicateLine(btn){
+  const src=btn.closest('.nf-row'),row=addLine({silent:true});
+  ['description[]','quantity[]','unit_price[]','line_discount[]','tax_rate[]'].forEach(nm=>{row.querySelector('[name="'+nm+'"]').value=src.querySelector('[name="'+nm+'"]').value;});
+  const a=src.querySelector('input[type="checkbox"]'),b=row.querySelector('input[type="checkbox"]');if(a&&b)b.checked=a.checked;
+  row.querySelector('input').dispatchEvent(new Event('input',{bubbles:true}));
+  row.scrollIntoView({behavior:'smooth',block:'nearest'});
+  setTimeout(()=>{const q=row.querySelector('[name="quantity[]"]');q.focus({preventScroll:true});q.select();},30);
+}
+function removeLine(btn){
+  const rows=linesBox.querySelectorAll('.nf-row');
+  if(rows.length<=1){toast('حداقل یک ردیف باید در فاکتور باقی بماند.');return;}
+  const row=btn.closest('.nf-row'),next=row.nextElementSibling||row.previousElementSibling;
+  row.remove();activeInvoiceRow=next;
+  document.dispatchEvent(new Event('invoice:recalc'));
+}
+linesBox.addEventListener('focusin',e=>{activeInvoiceRow=e.target.closest('.nf-row')||activeInvoiceRow;});
+
+/* ---- نوع سند ---- */
+const typeInput=document.getElementById('invoiceDocType'),typeBtns=[...document.querySelectorAll('.nf-seg [data-type]')];
+const typeHelp={INV:'مالیات فقط برای ردیف‌هایی که «مالیات» آن‌ها تیک خورده اعمال می‌شود.',PRO:'پیش‌فاکتور تعهد پرداخت نیست و بعداً می‌تواند به فاکتور تبدیل شود.',OFF:'فاکتور غیررسمی است؛ مالیات برای آن محاسبه نمی‌شود.'};
+function syncInvoiceType(){
+  const v=typeInput.value,off=v==='OFF';
+  typeBtns.forEach(b=>b.setAttribute('aria-checked',b.dataset.type===v?'true':'false'));
+  document.getElementById('invoiceForm').classList.toggle('is-off',off);
+  document.querySelectorAll('.tax-field').forEach(el=>{el.hidden=off;if(off){const c=el.querySelector('input[type="checkbox"]');if(c)c.checked=false;}});
+  document.getElementById('docTypeHelp').textContent=typeHelp[v]||'';
+}
+typeBtns.forEach(b=>b.addEventListener('click',()=>{typeInput.value=b.dataset.type;typeInput.dispatchEvent(new Event('change',{bubbles:true}));}));
+typeInput.addEventListener('change',syncInvoiceType);syncInvoiceType();
 document.getElementById('invoiceForm').addEventListener('keydown',e=>{if(e.key==='Escape'&&quickDialog.open)closeQuickModal();});
 </script>
