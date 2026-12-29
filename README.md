@@ -20,7 +20,8 @@
 - صفحه «تنظیمات سامانه» برای مدیریت پیامک از پنل (فقط مجوز `sms.manage` / ادمین کل).
 - ذخیره تنظیمات ملی‌پیامک در جدول `system_settings` با اولویت بالاتر از فایل کانفیگ.
 - تست ارسال پیامک (متنی / OTP) با محدودیت نرخ و ثبت در `sms_logs`.
-- Migration: `php bin/migrate-1.11.2-system-settings.php`
+- Migration: `php bin/migrate-1.11.2-system-settings.php
+php bin/migrate-1.12.0-user-profiles.php`
 
 ## تغییرات نسخه 1.11.1
 - منوی «بیشتر» موبایل دیگر از لبه صفحه بیرون نمی‌زند (به‌صورت پنل ثابت بالای نوار پایین).
@@ -320,6 +321,7 @@ php bin/migrate-1.10.0.php
 
 ```bash
 php bin/migrate-1.11.2-system-settings.php
+php bin/migrate-1.12.0-user-profiles.php
 ```
 
 این Migration جدول `system_settings` را می‌سازد و مجوز `sms.manage` را تضمین می‌کند (قابل اجرای مجدد).

@@ -488,7 +488,7 @@ $test('Invoice create and edit forms share responsive line-item layout rules', s
         }
     }
     $version=require $root.'/config/version.php';
-    if (($version['version']??'')!=='1.11.8') throw new RuntimeException('Invoice redesign release version is not 1.11.8.');
+    if (($version['version']??'')!=='1.12.0') throw new RuntimeException('User profile release version is not 1.12.0.');
     foreach (['nf-fields','nf-disc','nf-tax','nf-sum','nf-grand','nf-bar','data-catalog-search'] as $needle) if (!str_contains($new,$needle)) throw new RuntimeException('Redesigned invoice form element missing: '.$needle);
     if (str_contains($new,'mini-total') || str_contains($new,'invoice-aside')) throw new RuntimeException('Old cramped summary layout must not remain in new invoice page.');
 });

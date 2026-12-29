@@ -5,7 +5,7 @@ $logoPath = (string)($sp['logo_path'] ?? '');
 $logo = preg_match('~\Auploads/company/[a-f0-9]{40}\.(?:png|jpg|webp)\z~i', $logoPath)
     ? $logoPath
     : '';
-?><div class="notice">اطلاعات این بخش در سربرگ و پاصفحه فاکتورهای جدید درج می‌شود. اطلاعات هر فاکتور هنگام ایجاد ذخیره می‌شود تا اسناد قدیمی با تغییر مشخصات شرکت عوض نشوند.</div><div class="card"><div class="sectionhead"><h2>مشخصات رسمی فروشنده</h2></div><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="company_save"><div class="formgrid">
+?><div class="notice">این پروفایل فقط متعلق به حساب کاربری شماست و در سربرگ و پاصفحه فاکتورهای جدید درج می‌شود. مشتریان، کالاها و فاکتورها بین کاربران مشترک‌اند. اطلاعات هر فاکتور هنگام ایجاد ذخیره می‌شود تا اسناد قدیمی با تغییر مشخصات شما عوض نشوند.</div><div class="card"><div class="sectionhead"><h2>مشخصات رسمی فروشنده</h2></div><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><input type="hidden" name="action" value="company_save"><div class="formgrid">
 <label>نام رسمی شرکت / فروشنده *<input name="company_name" required maxlength="190" value="<?=h((string)($sp['company_name']??$cfg['seller']['name']??''))?>"></label>
 <label>نام تجاری (اختیاری)<input name="brand_name" maxlength="190" value="<?=h((string)($sp['brand_name']??''))?>"></label>
 <label>شناسه ملی / کد ملی<input name="national_id" maxlength="20" value="<?=h((string)($sp['national_id']??''))?>"></label>

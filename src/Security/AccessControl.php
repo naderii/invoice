@@ -48,7 +48,7 @@ final class InvoiceAccessControl
         return [
             'home'=>'dashboard.view', 'reports'=>'reports.view', 'customers'=>'customers.view',
             'catalog'=>'catalog.view', 'new'=>'invoices.create', 'edit'=>'invoices.edit',
-            'invoices'=>'invoices.view', 'invoice'=>'invoices.view', 'settings'=>'settings.manage',
+            'invoices'=>'invoices.view', 'invoice'=>'invoices.view', 'settings'=>null,
             'users'=>'users.manage', 'system'=>'sms.manage', 'account'=>'account.view',
         ][$page] ?? null;
     }
@@ -56,7 +56,7 @@ final class InvoiceAccessControl
     public static function actionPermission(string $action): ?string
     {
         $map = [
-            'company_save'=>'settings.manage',
+            'company_save'=>null,
             'sms_settings_save'=>'sms.manage',
             'sms_test_send'=>'sms.manage',
             'customer_create'=>'customers.manage','customer_toggle'=>'customers.manage','invoice_ajax_customer'=>'customers.manage',

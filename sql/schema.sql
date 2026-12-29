@@ -268,6 +268,29 @@ CREATE TABLE users (
     UNIQUE KEY uq_users_mobile (mobile)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE user_profiles (
+    user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    company_name VARCHAR(190) NOT NULL DEFAULT '',
+    brand_name VARCHAR(190) NULL,
+    national_id VARCHAR(20) NULL,
+    economic_code VARCHAR(30) NULL,
+    registration_number VARCHAR(40) NULL,
+    tax_id VARCHAR(40) NULL,
+    phone VARCHAR(30) NULL,
+    mobile VARCHAR(30) NULL,
+    email VARCHAR(190) NULL,
+    website VARCHAR(190) NULL,
+    postal_code VARCHAR(20) NULL,
+    address TEXT NULL,
+    bank_name VARCHAR(100) NULL,
+    iban VARCHAR(34) NULL,
+    account_number VARCHAR(40) NULL,
+    footer_message VARCHAR(1000) NULL,
+    logo_path VARCHAR(255) NULL,
+    updated_at DATETIME NULL,
+    CONSTRAINT fk_user_profiles_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE login_attempts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     username_key CHAR(64) NOT NULL,

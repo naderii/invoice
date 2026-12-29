@@ -8,9 +8,11 @@ require_once $private.'/src/Ui.php';
 foreach (['Money','InvoiceValidationException','InvoiceCalculator','PaymentStatus','DocumentNumber','PersianText','InvoiceView','InvoiceService'] as $class) require_once $private.'/src/'.$class.'.php';
 use Invoice\{Money,InvoiceService,InvoiceValidationException,InvoiceView};
 $db=db(); $cfg=app_config();
-$profileRow=$db->query('SELECT * FROM company_profile WHERE id=1')->fetch() ?: [];
-$sellerProfile = array_merge((array)($cfg['seller'] ?? []), $profileRow);
-$actor=(int)($_SESSION['uid']??0); $svc=new InvoiceService($db,$actor,$sellerProfile);
+$actor=(int)($_SESSION['uid']??0);
+$profileStmt=$db->prepare('SELECT * FROM user_profiles WHERE user_id=?');
+$profileStmt->execute([$actor]);
+$profileRow=$profileStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+$sellerProfile = array_merge((array)($cfg['seller'] ?? []), $profileRow); $svc=new InvoiceService($db,$actor,$sellerProfile);
 function go(string $url): never {
     // Only permit local application routes; never reflect arbitrary Location headers.
     if (!preg_match('/\\Aapp\\.php(?:\\?[A-Za-z0-9_=&%.-]*)?\\z/', $url)) {
@@ -65,8 +67,9 @@ $pageDataLoader = new InvoicePageDataLoader($db, $svc, $cfg, $profileRow);
 $pageController = new InvoicePageController($pageDataLoader);
 $pageContext = $pageController->prepare($_GET);
 $pagePermission = InvoiceAccessControl::pagePermission((string)$pageContext['page']);
-if ($pagePermission === null) { http_response_code(404); exit('صفحه درخواستی معتبر نیست.'); }
+if ($pagePermission === null && (string)$pageContext['page'] !== 'settings') { http_response_code(404); exit('صفحه درخواستی معتبر نیست.'); }
 if ((string)$pageContext['page'] === 'account') { /* هر کاربر فقط حساب خودش را مدیریت می‌کند. */ }
+elseif ((string)$pageContext['page'] === 'settings') { /* پروفایل صادرکننده برای هر کاربر اختصاصی است. */ }
 elseif ((string)$pageContext['page'] === 'users') {
     if (!InvoiceAccessControl::has($db,$actor,'users.manage') && !InvoiceAccessControl::has($db,$actor,'roles.manage')) { http_response_code(403); exit('برای مشاهده این بخش مجوز کافی ندارید.'); }
 } else { InvoiceAccessControl::require($db, $pagePermission); }
@@ -112,7 +115,7 @@ $navGroups=[
   ['reports','گزارش‌های مالی','app.php?page=reports','chart',['reports.view'],['reports']],
  ],
  'مدیریت'=>[
-  ['settings','اطلاعات فروشنده','app.php?page=settings','building',['settings.manage'],['settings']],
+  ['settings','پروفایل فروشنده','app.php?page=settings','building',[],['settings']],
   ['system','تنظیمات سامانه','app.php?page=system','lock',['sms.manage'],['system']],
   ['users','کاربران و نقش‌ها','app.php?page=users','shield',['users.manage','roles.manage'],['users']],
  ],
@@ -140,7 +143,7 @@ $initial=function_exists('mb_substr')?mb_substr($displayName,0,1,'UTF-8'):substr
 <?php if($can('invoices.view')):?><a class="<?= $page==='invoices' || $page==='invoice'?'active':''?>" href="app.php?page=invoices"><span class="mobile-nav-icon"><?=ui_icon('file')?></span><span>اسناد</span></a><?php endif?>
 <?php if($can('invoices.create')):?><a class="mobile-nav-create <?= in_array($page,['new','edit'],true)?'active':''?>" href="app.php?page=new"><span class="mobile-nav-icon"><?=ui_icon('plus')?></span><span>ثبت سند</span></a><?php endif?>
 <?php if($can('customers.view')):?><a class="<?= $page==='customers'?'active':''?>" href="app.php?page=customers"><span class="mobile-nav-icon"><?=ui_icon('users')?></span><span>مشتریان</span></a><?php endif?>
-<?php if($actor>0):?><details class="mobile-nav-more <?= in_array($page,['reports','catalog','settings','system','users','account'],true)?'active':''?>"><summary aria-label="بخش‌های بیشتر"><span class="mobile-nav-icon"><?=ui_icon('more')?></span><span>بیشتر</span></summary><div class="mobile-nav-menu"><?php if($can('reports.view')):?><a href="app.php?page=reports" <?= $page==='reports'?'aria-current="page"':''?>><?=ui_icon('chart')?>گزارش‌های مالی</a><?php endif?><?php if($can('catalog.view')):?><a href="app.php?page=catalog" <?= $page==='catalog'?'aria-current="page"':''?>><?=ui_icon('package')?>کالاها و خدمات</a><?php endif?><?php if($can('settings.manage')):?><a href="app.php?page=settings" <?= $page==='settings'?'aria-current="page"':''?>><?=ui_icon('building')?>اطلاعات فروشنده</a><?php endif?><?php if($can('sms.manage')):?><a href="app.php?page=system" <?= $page==='system'?'aria-current="page"':''?>><?=ui_icon('lock')?>تنظیمات سامانه</a><?php endif?><?php if($can('users.manage','roles.manage')):?><a href="app.php?page=users" <?= $page==='users'?'aria-current="page"':''?>><?=ui_icon('shield')?>کاربران و نقش‌ها</a><?php endif?><a href="app.php?page=account" <?= $page==='account'?'aria-current="page"':''?>><?=ui_icon('user')?>حساب کاربری و تغییر رمز</a></div></details><?php endif?>
+<?php if($actor>0):?><details class="mobile-nav-more <?= in_array($page,['reports','catalog','settings','system','users','account'],true)?'active':''?>"><summary aria-label="بخش‌های بیشتر"><span class="mobile-nav-icon"><?=ui_icon('more')?></span><span>بیشتر</span></summary><div class="mobile-nav-menu"><?php if($can('reports.view')):?><a href="app.php?page=reports" <?= $page==='reports'?'aria-current="page"':''?>><?=ui_icon('chart')?>گزارش‌های مالی</a><?php endif?><?php if($can('catalog.view')):?><a href="app.php?page=catalog" <?= $page==='catalog'?'aria-current="page"':''?>><?=ui_icon('package')?>کالاها و خدمات</a><?php endif?><a href="app.php?page=settings" <?= $page==='settings'?'aria-current="page"':''?>><?=ui_icon('building')?>پروفایل فروشنده</a><?php if($can('sms.manage')):?><a href="app.php?page=system" <?= $page==='system'?'aria-current="page"':''?>><?=ui_icon('lock')?>تنظیمات سامانه</a><?php endif?><?php if($can('users.manage','roles.manage')):?><a href="app.php?page=users" <?= $page==='users'?'aria-current="page"':''?>><?=ui_icon('shield')?>کاربران و نقش‌ها</a><?php endif?><a href="app.php?page=account" <?= $page==='account'?'aria-current="page"':''?>><?=ui_icon('user')?>حساب کاربری و تغییر رمز</a></div></details><?php endif?>
 </nav>
 <div class="pwa-install-wrap"><button type="button" class="pwa-install-btn" id="pwaInstall" hidden>نصب اپلیکیشن</button></div>
 <div class="pwa-ios-help" id="pwaIosHelp" hidden role="dialog" aria-modal="true" aria-labelledby="pwaIosTitle"><div class="pwa-ios-card"><button type="button" class="pwa-ios-close" id="pwaIosClose" aria-label="بستن">×</button><strong id="pwaIosTitle">افزودن به صفحه اصلی</strong><p>در مرورگر Safari دکمه اشتراک‌گذاری را بزنید و گزینه «Add to Home Screen» یا «افزودن به صفحه اصلی» را انتخاب کنید.</p></div></div>

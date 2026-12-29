@@ -38,6 +38,9 @@ final class InvoiceUserManagementHandler
                     if($password!=='') $db->prepare('UPDATE users SET password_hash=?,session_version=session_version+1 WHERE id=?')->execute([password_hash($password,PASSWORD_DEFAULT),$id]);
                     $entityId=$id; $audit='update_user';
                 } else {
+                    $db->query('SELECT id FROM users ORDER BY id FOR UPDATE');
+                    $userCount=(int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn();
+                    if($userCount>=5) throw new \Invoice\InvoiceValidationException('ظرفیت سامانه حداکثر ۵ کاربر است. ابتدا یک حساب غیرفعال یا غیرضروری را حذف/مدیریت کنید.');
                     $db->prepare('INSERT INTO users(username,full_name,mobile,password_hash,role,is_active,session_version,created_at) VALUES(?,?,?,?,?,1,1,NOW())')->execute([$username,$fullName,$mobile?:null,password_hash($password,PASSWORD_DEFAULT),$role]);
                     $entityId=(int)$db->lastInsertId(); $audit='create_user';
                 }
