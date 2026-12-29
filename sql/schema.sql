@@ -271,6 +271,20 @@ CREATE TABLE audit_logs (
     INDEX idx_audit_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE user_activity_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NULL,
+    username VARCHAR(60) NOT NULL DEFAULT '',
+    event_type VARCHAR(40) NOT NULL,
+    ip_address VARCHAR(45) NULL,
+    user_agent VARCHAR(512) NULL,
+    details JSON NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_user_activity_user_created (user_id, created_at),
+    INDEX idx_user_activity_created (created_at),
+    INDEX idx_user_activity_event (event_type, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE user_profiles (
     user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
     company_name VARCHAR(190) NOT NULL DEFAULT '',

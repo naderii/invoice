@@ -513,7 +513,7 @@ $test('Invoice create and edit forms share responsive line-item layout rules', s
         }
     }
     $version=require $root.'/config/version.php';
-    if (($version['version']??'')!=='1.13.0') throw new RuntimeException('Invoice ownership release version is not 1.13.0.');
+    if (($version['version']??'')!=='1.14.0') throw new RuntimeException('Current release version is not 1.14.0.');
     foreach (['nf-fields','nf-disc','nf-tax','nf-sum','nf-grand','nf-bar','data-catalog-search'] as $needle) if (!str_contains($new,$needle)) throw new RuntimeException('Redesigned invoice form element missing: '.$needle);
     if (str_contains($new,'mini-total') || str_contains($new,'invoice-aside')) throw new RuntimeException('Old cramped summary layout must not remain in new invoice page.');
 });
@@ -530,5 +530,20 @@ $test('Invoice ownership migration and per-user access scopes are present', stat
     if (!str_contains($dashboard,'owner_user_id=?') || !str_contains($reports,'owner_user_id=?')) throw new RuntimeException('Dashboard/report ownership filters missing.');
 });
 
+$test('User activity audit is admin-only and includes auth event recording', static function (): void {
+    $root=dirname(__DIR__);
+    $bootstrap=(string)file_get_contents($root.'/public/bootstrap.php');
+    $login=(string)file_get_contents($root.'/public/login.php');
+    $logout=(string)file_get_contents($root.'/public/logout.php');
+    $app=(string)file_get_contents($root.'/public/app.php');
+    $schema=(string)file_get_contents($root.'/sql/schema.sql');
+    if(!str_contains($bootstrap,'function invoice_log_access_event') || !str_contains($bootstrap,'REMOTE_ADDR')) throw new RuntimeException('Access-event recorder or remote IP capture is missing.');
+    foreach(['login_success','login_failed','login_blocked'] as $event) if(!str_contains($login,"'{$event}'")) throw new RuntimeException('Missing login event: '.$event);
+    if(!str_contains($logout,"'logout'")) throw new RuntimeException('Logout event is not recorded.');
+    if(!str_contains($app,"'activity'") || !str_contains($app,'if (!$isAdmin)')) throw new RuntimeException('Activity page must be admin-only.');
+    if(!str_contains($schema,'CREATE TABLE user_activity_logs')) throw new RuntimeException('Activity log table is missing from fresh schema.');
+});
+
 fwrite(STDOUT, "\nTests: {$passed} passed, {$failed} failed\n");
 exit($failed === 0 ? 0 : 1);
+

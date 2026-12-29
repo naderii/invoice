@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$err && !$setupRequired) {
         $rateIp = db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip_key=? AND attempted_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)');
         $rateIp->execute([$ipKey]);
         if ((int)$rateUser->fetchColumn() >= 5 || (int)$rateIp->fetchColumn() >= 20) {
+            invoice_log_access_event(db(), null, $username, 'login_blocked');
             $err = 'تلاش‌های ورود بیش از حد مجاز است. ۱۵ دقیقه دیگر دوباره تلاش کنید.';
         } else {
             $st = db()->prepare('SELECT id,username,full_name,password_hash,role,session_version FROM users WHERE username=? AND is_active=1 LIMIT 1');
@@ -33,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$err && !$setupRequired) {
                 $_SESSION['uid']=(int)$u['id']; $_SESSION['username']=$u['username']; $_SESSION['full_name']=(string)($u['full_name']??''); $_SESSION['role']=$u['role']; $_SESSION['session_version']=(int)$u['session_version']; $_SESSION['last_activity']=time();
                 db()->prepare('DELETE FROM login_attempts WHERE username_key=? OR ip_key=?')->execute([$usernameKey,$ipKey]);
                 db()->prepare('UPDATE users SET last_login_at=NOW() WHERE id=?')->execute([$u['id']]);
+                invoice_log_access_event(db(), (int)$u['id'], (string)$u['username'], 'login_success');
                 if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) db()->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($password,PASSWORD_DEFAULT),$u['id']]);
                 require_once app_private_dir() . '/src/Security/AccessControl.php';
                 $destinations=[
@@ -47,6 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$err && !$setupRequired) {
                 if($destination===null){$_SESSION=[];session_regenerate_id(true);$_SESSION['csrf']=bin2hex(random_bytes(32));$err='برای این حساب هیچ دسترسی فعالی تعریف نشده است. با مدیر سامانه تماس بگیرید.';}
                 else {header('Location: '.$destination);exit;}
             } else {
+                invoice_log_access_event(db(), $u ? (int)$u['id'] : null, $username, 'login_failed');
                 db()->prepare('INSERT INTO login_attempts (username_key,ip_key,attempted_at) VALUES (?,?,NOW())')->execute([$usernameKey,$ipKey]);
                 $err='نام کاربری یا رمز عبور اشتباه است.';
                 usleep(350000);

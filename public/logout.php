@@ -3,6 +3,8 @@ declare(strict_types=1);
 require __DIR__ . '/bootstrap.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     check_csrf();
+    $logoutUserId = (int)($_SESSION['uid'] ?? 0);
+    if ($logoutUserId > 0) invoice_log_access_event(db(), $logoutUserId, (string)($_SESSION['username'] ?? ''), 'logout');
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $p=session_get_cookie_params();

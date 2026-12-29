@@ -149,6 +149,21 @@ function db(): PDO
     return $db;
 }
 
+/** Record authentication events without allowing logging failures to block sign-in/out. */
+function invoice_log_access_event(PDO $db, ?int $userId, string $username, string $event, array $details = []): void
+{
+    try {
+        $ip = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) === false) $ip = '';
+        $agent = trim((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $json = json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $st = $db->prepare('INSERT INTO user_activity_logs (user_id,username,event_type,ip_address,user_agent,details,created_at) VALUES (?,?,?,?,?,?,NOW())');
+        $st->execute([$userId && $userId > 0 ? $userId : null, substr($username, 0, 60), $event, $ip !== '' ? $ip : null, substr($agent, 0, 512), $json === false ? '{}' : $json]);
+    } catch (Throwable $e) {
+        error_log('Invoice activity log error: ' . $e->getMessage());
+    }
+}
+
 
 /*
 |--------------------------------------------------------------------------

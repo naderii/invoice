@@ -62,23 +62,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $flash=$_SESSION['flash']??null; unset($_SESSION['flash']);
-$active=['home'=>'داشبورد','reports'=>'گزارش‌های مالی','customers'=>'مشتریان','catalog'=>'کالاها و خدمات','new'=>'سند جدید','invoices'=>'فاکتورها','invoice'=>'جزئیات سند','edit'=>'ویرایش پیش‌نویس','settings'=>'اطلاعات فروشنده','system'=>'تنظیمات سامانه','users'=>'مدیریت کاربران','account'=>'حساب کاربری'];
+$active=['home'=>'داشبورد','reports'=>'گزارش‌های مالی','customers'=>'مشتریان','catalog'=>'کالاها و خدمات','new'=>'سند جدید','invoices'=>'فاکتورها','invoice'=>'جزئیات سند','edit'=>'ویرایش پیش‌نویس','settings'=>'اطلاعات فروشنده','system'=>'تنظیمات سامانه','users'=>'مدیریت کاربران','account'=>'حساب کاربری','activity'=>'آخرین فعالیت‌ها'];
 $isAdmin = InvoiceAccessControl::isAdmin($db, $actor);
 $pageDataLoader = new InvoicePageDataLoader($db, $svc, $cfg, $profileRow, $actor, $isAdmin);
 $pageController = new InvoicePageController($pageDataLoader);
 $pageContext = $pageController->prepare($_GET);
 $pagePermission = InvoiceAccessControl::pagePermission((string)$pageContext['page']);
-if ($pagePermission === null && (string)$pageContext['page'] !== 'settings') { http_response_code(404); exit('صفحه درخواستی معتبر نیست.'); }
+if ($pagePermission === null && !in_array((string)$pageContext['page'], ['settings','activity'], true)) { http_response_code(404); exit('صفحه درخواستی معتبر نیست.'); }
 if ((string)$pageContext['page'] === 'account') { /* هر کاربر فقط حساب خودش را مدیریت می‌کند. */ }
 elseif ((string)$pageContext['page'] === 'settings') { /* پروفایل صادرکننده برای هر کاربر اختصاصی است. */ }
 elseif ((string)$pageContext['page'] === 'users') {
     if (!InvoiceAccessControl::has($db,$actor,'users.manage') && !InvoiceAccessControl::has($db,$actor,'roles.manage')) { http_response_code(403); exit('برای مشاهده این بخش مجوز کافی ندارید.'); }
+} elseif ((string)$pageContext['page'] === 'activity') {
+    if (!$isAdmin) { http_response_code(403); exit('مشاهده سوابق فعالیت فقط برای مدیر کل مجاز است.'); }
 } else { InvoiceAccessControl::require($db, $pagePermission); }
 if (in_array((string)$pageContext['page'], ['new','edit'], true)) {
     InvoiceAccessControl::require($db, 'customers.view');
     InvoiceAccessControl::require($db, 'catalog.view');
 }
 extract($pageContext, EXTR_SKIP);
+$activityRows=[]; $activityUsers=[]; $activityFilterUser=max(0,(int)($_GET['user_id']??0));
+if ($page==='activity' && $isAdmin) {
+    $activityUsers=$db->query('SELECT id,username,full_name FROM users ORDER BY full_name,username')->fetchAll(PDO::FETCH_ASSOC);
+    $from=(string)($_GET['from']??''); $to=(string)($_GET['to']??'');
+    $validDate=static fn(string $v):bool => preg_match('/^\d{4}-\d{2}-\d{2}$/',$v)===1;
+    if(!$validDate($from)) $from=''; if(!$validDate($to)) $to='';
+    $sql="SELECT * FROM (
+      SELECT al.id,al.actor_user_id AS user_id,COALESCE(NULLIF(u.full_name,''),u.username,'حساب حذف‌شده') AS user_label,u.username,al.action,al.entity,al.entity_id,NULL AS ip_address,NULL AS user_agent,al.detail AS details,al.created_at
+      FROM audit_logs al LEFT JOIN users u ON u.id=al.actor_user_id
+      UNION ALL
+      SELECT ua.id,ua.user_id,COALESCE(NULLIF(u.full_name,''),NULLIF(ua.username,''),'کاربر ناشناس') AS user_label,ua.username,ua.event_type AS action,'auth' AS entity,ua.id AS entity_id,ua.ip_address,ua.user_agent,ua.details,ua.created_at
+      FROM user_activity_logs ua LEFT JOIN users u ON u.id=ua.user_id
+    ) activity WHERE (?=0 OR user_id=? OR (user_id IS NULL AND username=(SELECT username FROM users WHERE id=? LIMIT 1))) AND (?='' OR created_at>=CONCAT(?,' 00:00:00')) AND (?='' OR created_at<DATE_ADD(CONCAT(?,' 00:00:00'),INTERVAL 1 DAY)) ORDER BY created_at DESC LIMIT 300";
+    $q=$db->prepare($sql); $q->execute([$activityFilterUser,$activityFilterUser,$activityFilterUser,$from,$from,$to,$to]); $activityRows=$q->fetchAll(PDO::FETCH_ASSOC);
+}
 $export=(string)($_GET['export']??'');
 if($page==='reports' && $export==='invoices'){
     require_once $private . '/src/Http/InvoiceReportCsvExporter.php';
@@ -119,16 +136,17 @@ $navGroups=[
   ['settings','پروفایل فروشنده','app.php?page=settings','building',[],['settings']],
   ['system','تنظیمات سامانه','app.php?page=system','lock',['sms.manage'],['system']],
   ['users','کاربران و نقش‌ها','app.php?page=users','shield',['users.manage','roles.manage'],['users']],
+  ['activity','آخرین فعالیت‌ها','app.php?page=activity','clock',[],['activity']],
  ],
 ];
-$subtitles=['account'=>'مدیریت رمز عبور و امنیت نشست‌ها','home'=>'خلاصهٔ وضعیت اسناد و مشتریان','reports'=>'گزارش بر اساس تاریخ صدور اسناد','customers'=>'اشخاص حقیقی و حقوقی و سوابق آن‌ها','catalog'=>'کالاها و خدماتی که در فاکتور استفاده می‌شوند','new'=>'ثبت پیش‌نویس فاکتور یا پیش‌فاکتور','edit'=>'ویرایش پیش‌نویس تا پیش از صدور','invoices'=>'جست‌وجو و مدیریت همهٔ اسناد','invoice'=>'جزئیات، چاپ، پرداخت و اشتراک‌گذاری','settings'=>'مشخصات و لوگوی فروشنده روی اسناد','system'=>'پیامک، اتصال سرویس‌ها و تنظیمات حساس سامانه','users'=>'حساب‌ها، نقش‌ها و سطح دسترسی'];
+$subtitles=['account'=>'مدیریت رمز عبور و امنیت نشست‌ها','home'=>'خلاصهٔ وضعیت اسناد و مشتریان','reports'=>'گزارش بر اساس تاریخ صدور اسناد','customers'=>'اشخاص حقیقی و حقوقی و سوابق آن‌ها','catalog'=>'کالاها و خدماتی که در فاکتور استفاده می‌شوند','new'=>'ثبت پیش‌نویس فاکتور یا پیش‌فاکتور','edit'=>'ویرایش پیش‌نویس تا پیش از صدور','invoices'=>'جست‌وجو و مدیریت همهٔ اسناد','invoice'=>'جزئیات، چاپ، پرداخت و اشتراک‌گذاری','settings'=>'مشخصات و لوگوی فروشنده روی اسناد','system'=>'پیامک، اتصال سرویس‌ها و تنظیمات حساس سامانه','users'=>'حساب‌ها، نقش‌ها و سطح دسترسی','activity'=>'ورودها و رویدادهای ثبت‌شده کاربران'];
 $displayName=(string)(($_SESSION['full_name']??'')?:($_SESSION['username']??''));
 $today=invoice_today_fa();
 $initial=function_exists('mb_substr')?mb_substr($displayName,0,1,'UTF-8'):substr($displayName,0,1);
 ?><div class="shell"><aside class="side"><div class="brand"><span class="brand-mark"><?=ui_icon('calc','lg')?></span><span>سامانه صدور فاکتور<small>مدیریت مالی و اسناد فروش</small></span></div>
 <nav class="nav" aria-label="ناوبری اصلی">
 <?php if($can('invoices.create')):?><a class="cta" href="app.php?page=new"><?=ui_icon('plus')?> ایجاد سند جدید</a><?php endif?>
-<?php foreach($navGroups as $navGroupLabel=>$navGroupItems): $navVisible=array_filter($navGroupItems,fn($navIt)=>empty($navIt[4]) || $can(...$navIt[4])); if(!$navVisible) continue;?>
+<?php foreach($navGroups as $navGroupLabel=>$navGroupItems): $navVisible=array_filter($navGroupItems,fn($navIt)=>($navIt[0]==='activity' ? $isAdmin : (empty($navIt[4]) || $can(...$navIt[4])))); if(!$navVisible) continue;?>
 <div class="nav-label"><?=h($navGroupLabel)?></div>
 <?php foreach($navVisible as $navIt):?><a class="<?=in_array($page,$navIt[5],true)?'active':''?>" href="<?=h($navIt[2])?>"<?=in_array($page,$navIt[5],true)?' aria-current="page"':''?>><?=ui_icon($navIt[3])?><span><?=h($navIt[1])?></span></a>
 <?php endforeach; endforeach?></nav>
@@ -137,14 +155,14 @@ $initial=function_exists('mb_substr')?mb_substr($displayName,0,1,'UTF-8'):substr
 <div class="top-tools"><span class="date-chip no-print"><?=ui_icon('clock','sm')?><?=h($today['weekday'].' '.$today['date'])?></span><button type="button" class="icon-btn theme-toggle no-print" data-theme-toggle aria-label="تغییر پوستهٔ روشن/تیره" title="پوستهٔ روشن/تیره"><?=ui_icon('sun','i-sun')?><?=ui_icon('moon','i-moon')?></button>
 <div class="user"><span class="avatar" aria-hidden="true"><?=h($initial)?></span><a class="user-name" href="app.php?page=account" title="تنظیمات حساب کاربری"><?=h($displayName)?></a><form method="post" action="logout.php" class="no-print"><input type="hidden" name="csrf" value="<?=h(csrf())?>"><button class="icon-btn" title="خروج از حساب" aria-label="خروج از حساب"><?=ui_icon('logout')?></button></form></div></div></header>
 <?php if($flash):?><div class="flash <?=($flash['t']??'')==='err'?'err':''?>" role="<?=($flash['t']??'')==='err'?'alert':'status'?>"><?=ui_icon(($flash['t']??'')==='err'?'alert':'check')?><span><?=h($flash['m'])?></span><button type="button" class="flash-x" data-flash-close aria-label="بستن پیام"><?=ui_icon('x','sm')?></button></div><?php endif?>
-<?php if($page==='home'): require dirname(__DIR__) . '/views/pages/home.php'; elseif($page==='reports'): require dirname(__DIR__) . '/views/pages/reports.php'; elseif($page==='customers'): require dirname(__DIR__) . '/views/pages/customers.php'; elseif($page==='catalog'): require dirname(__DIR__) . '/views/pages/catalog.php'; elseif($page==='settings'): require dirname(__DIR__) . '/views/pages/settings.php'; elseif($page==='system'): require dirname(__DIR__) . '/views/pages/system.php'; elseif($page==='users'): require dirname(__DIR__) . '/views/pages/users.php'; elseif($page==='account'): require dirname(__DIR__) . '/views/pages/account.php'; elseif($page==='new'): require dirname(__DIR__) . '/views/pages/new.php'; elseif($page==='edit'): require dirname(__DIR__) . '/views/pages/edit.php'; elseif($page==='invoices'): require dirname(__DIR__) . '/views/pages/invoices.php'; elseif($page==='invoice'): require dirname(__DIR__) . '/views/pages/invoice.php'; else:?><div class="card empty"><?=ui_icon('info')?>صفحه درخواستی معتبر نیست.</div><?php endif?>
+<?php if($page==='home'): require dirname(__DIR__) . '/views/pages/home.php'; elseif($page==='reports'): require dirname(__DIR__) . '/views/pages/reports.php'; elseif($page==='customers'): require dirname(__DIR__) . '/views/pages/customers.php'; elseif($page==='catalog'): require dirname(__DIR__) . '/views/pages/catalog.php'; elseif($page==='settings'): require dirname(__DIR__) . '/views/pages/settings.php'; elseif($page==='system'): require dirname(__DIR__) . '/views/pages/system.php'; elseif($page==='users'): require dirname(__DIR__) . '/views/pages/users.php'; elseif($page==='activity'): require dirname(__DIR__) . '/views/pages/activity.php'; elseif($page==='account'): require dirname(__DIR__) . '/views/pages/account.php'; elseif($page==='new'): require dirname(__DIR__) . '/views/pages/new.php'; elseif($page==='edit'): require dirname(__DIR__) . '/views/pages/edit.php'; elseif($page==='invoices'): require dirname(__DIR__) . '/views/pages/invoices.php'; elseif($page==='invoice'): require dirname(__DIR__) . '/views/pages/invoice.php'; else:?><div class="card empty"><?=ui_icon('info')?>صفحه درخواستی معتبر نیست.</div><?php endif?>
 </main></div>
 <nav class="mobile-nav no-print" aria-label="ناوبری اصلی موبایل">
 <?php if($can('dashboard.view')):?><a class="<?= $page==='home'?'active':''?>" href="app.php"><span class="mobile-nav-icon"><?=ui_icon('home')?></span><span>خانه</span></a><?php endif?>
 <?php if($can('invoices.view')):?><a class="<?= $page==='invoices' || $page==='invoice'?'active':''?>" href="app.php?page=invoices"><span class="mobile-nav-icon"><?=ui_icon('file')?></span><span>اسناد</span></a><?php endif?>
 <?php if($can('invoices.create')):?><a class="mobile-nav-create <?= in_array($page,['new','edit'],true)?'active':''?>" href="app.php?page=new"><span class="mobile-nav-icon"><?=ui_icon('plus')?></span><span>ثبت سند</span></a><?php endif?>
 <?php if($can('customers.view')):?><a class="<?= $page==='customers'?'active':''?>" href="app.php?page=customers"><span class="mobile-nav-icon"><?=ui_icon('users')?></span><span>مشتریان</span></a><?php endif?>
-<?php if($actor>0):?><details class="mobile-nav-more <?= in_array($page,['reports','catalog','settings','system','users','account'],true)?'active':''?>"><summary aria-label="بخش‌های بیشتر"><span class="mobile-nav-icon"><?=ui_icon('more')?></span><span>بیشتر</span></summary><div class="mobile-nav-menu"><?php if($can('reports.view')):?><a href="app.php?page=reports" <?= $page==='reports'?'aria-current="page"':''?>><?=ui_icon('chart')?>گزارش‌های مالی</a><?php endif?><?php if($can('catalog.view')):?><a href="app.php?page=catalog" <?= $page==='catalog'?'aria-current="page"':''?>><?=ui_icon('package')?>کالاها و خدمات</a><?php endif?><a href="app.php?page=settings" <?= $page==='settings'?'aria-current="page"':''?>><?=ui_icon('building')?>پروفایل فروشنده</a><?php if($can('sms.manage')):?><a href="app.php?page=system" <?= $page==='system'?'aria-current="page"':''?>><?=ui_icon('lock')?>تنظیمات سامانه</a><?php endif?><?php if($can('users.manage','roles.manage')):?><a href="app.php?page=users" <?= $page==='users'?'aria-current="page"':''?>><?=ui_icon('shield')?>کاربران و نقش‌ها</a><?php endif?><a href="app.php?page=account" <?= $page==='account'?'aria-current="page"':''?>><?=ui_icon('user')?>حساب کاربری و تغییر رمز</a></div></details><?php endif?>
+<?php if($actor>0):?><details class="mobile-nav-more <?= in_array($page,['reports','catalog','settings','system','users','activity','account'],true)?'active':''?>"><summary aria-label="بخش‌های بیشتر"><span class="mobile-nav-icon"><?=ui_icon('more')?></span><span>بیشتر</span></summary><div class="mobile-nav-menu"><?php if($can('reports.view')):?><a href="app.php?page=reports" <?= $page==='reports'?'aria-current="page"':''?>><?=ui_icon('chart')?>گزارش‌های مالی</a><?php endif?><?php if($can('catalog.view')):?><a href="app.php?page=catalog" <?= $page==='catalog'?'aria-current="page"':''?>><?=ui_icon('package')?>کالاها و خدمات</a><?php endif?><a href="app.php?page=settings" <?= $page==='settings'?'aria-current="page"':''?>><?=ui_icon('building')?>پروفایل فروشنده</a><?php if($can('sms.manage')):?><a href="app.php?page=system" <?= $page==='system'?'aria-current="page"':''?>><?=ui_icon('lock')?>تنظیمات سامانه</a><?php endif?><?php if($can('users.manage','roles.manage')):?><a href="app.php?page=users" <?= $page==='users'?'aria-current="page"':''?>><?=ui_icon('shield')?>کاربران و نقش‌ها</a><?php endif?><?php if($isAdmin):?><a href="app.php?page=activity" <?= $page==='activity'?'aria-current="page"':''?>><?=ui_icon('clock')?>آخرین فعالیت‌ها</a><?php endif?><a href="app.php?page=account" <?= $page==='account'?'aria-current="page"':''?>><?=ui_icon('user')?>حساب کاربری و تغییر رمز</a></div></details><?php endif?>
 </nav>
 <div class="pwa-install-wrap"><button type="button" class="pwa-install-btn" id="pwaInstall" hidden>نصب اپلیکیشن</button></div>
 <div class="pwa-ios-help" id="pwaIosHelp" hidden role="dialog" aria-modal="true" aria-labelledby="pwaIosTitle"><div class="pwa-ios-card"><button type="button" class="pwa-ios-close" id="pwaIosClose" aria-label="بستن">×</button><strong id="pwaIosTitle">افزودن به صفحه اصلی</strong><p>در مرورگر Safari دکمه اشتراک‌گذاری را بزنید و گزینه «Add to Home Screen» یا «افزودن به صفحه اصلی» را انتخاب کنید.</p></div></div>
