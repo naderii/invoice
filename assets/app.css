@@ -809,3 +809,62 @@ body.login-page:not(:has(.login-pane)){display:flex;align-items:center;justify-c
   .nf-kbd{display:block}
 }
 @media(hover:none){.nf-kbd{display:none}}
+
+/* ---------- Dashboard 1.14.1 ---------- */
+.home-hero{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:190px;margin:2px 0 25px;padding:27px 30px;overflow:hidden;border:1px solid color-mix(in srgb,var(--brand) 22%,var(--line));border-radius:22px;background:linear-gradient(115deg,color-mix(in srgb,var(--brand-soft) 88%,var(--surface)),var(--surface) 72%);box-shadow:var(--shadow-sm)}
+.home-hero-copy{position:relative;z-index:1;max-width:680px}
+.home-eyebrow{display:inline-flex;align-items:center;gap:7px;color:var(--brand-ink);font-size:12px;font-weight:800}
+.home-hero h2{margin:9px 0 5px;font-size:clamp(20px,2.4vw,27px);line-height:1.55;font-weight:900;letter-spacing:-.4px}
+.home-hero p{margin:0;color:var(--muted);font-size:13px}
+.home-hero-meta{display:flex;align-items:center;gap:17px;flex-wrap:wrap;margin-top:17px;color:var(--muted);font-size:12px}
+.home-hero-meta>span{display:inline-flex;align-items:center;gap:6px}
+.home-role{padding:4px 10px;border:1px solid color-mix(in srgb,var(--brand) 20%,var(--line));border-radius:99px;background:var(--surface);color:var(--brand-ink);font-weight:700}
+.home-hero-actions{position:relative;z-index:2;display:flex;flex-direction:column;gap:9px;min-width:170px}
+.home-hero-actions .btn{justify-content:center;min-height:43px}
+.home-primary{background:var(--brand);color:#fff;box-shadow:0 7px 17px rgba(79,70,229,.2)}
+.home-primary:hover{background:var(--brand-d);color:#fff}
+.home-secondary{background:var(--surface);color:var(--ink-2);border:1px solid var(--line-strong);box-shadow:none}
+.home-secondary:hover{background:var(--surface-2)}
+.home-hero-decoration{position:absolute;z-index:-1;inset-inline-end:34%;top:50%;transform:translateY(-50%) rotate(-12deg);display:grid;place-items:center;width:180px;height:180px;border:1px solid color-mix(in srgb,var(--brand) 10%,transparent);border-radius:50%;color:color-mix(in srgb,var(--brand) 10%,transparent)}
+.home-hero-decoration .i{width:112px;height:112px;stroke-width:1}
+.home-section-title{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 2px 12px}
+.home-section-title h2,.home-recent-head h2{margin:0;font-size:16px;font-weight:900}
+.home-section-title p,.home-recent-head p,.home-shortcuts .sectionhead p{margin:2px 0 0;color:var(--muted);font-size:11.5px}
+.home-scope{padding:4px 10px;border-radius:8px;background:var(--surface-3);color:var(--muted);font-size:11px;font-weight:700}
+.home-kpis{gap:13px}
+.home-kpi{min-height:125px;padding:18px 19px;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.home-kpi:hover{transform:translateY(-2px);border-color:var(--line-strong);box-shadow:var(--shadow)}
+.home-kpi .stat{font-size:30px;margin-top:3px}
+.home-kpi-hint{display:block;margin-top:5px;color:var(--muted);font-size:10.5px}
+.home-kpi-users .kpi-icon{background:var(--info-soft);color:var(--info-ink)}
+.home-lower-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(270px,.8fr);gap:17px;align-items:start;margin-top:18px}
+.home-recent{margin-top:0;min-width:0;padding:20px}
+.home-recent-head{margin-bottom:13px}
+.home-recent-head .btn{gap:5px}
+.home-recent .tablewrap{margin-inline:-4px}
+.home-recent table th{white-space:nowrap}
+.home-recent table td{vertical-align:middle}
+.home-empty{padding:35px 16px}
+.home-empty .btn{margin-top:12px}
+.home-sidecards{display:grid;gap:13px;min-width:0}
+.home-shortcuts{padding:18px}
+.home-shortcuts>.sectionhead{margin-bottom:9px}
+.home-shortcuts>.sectionhead>.i{color:var(--brand)}
+.home-shortcut{display:flex;align-items:center;gap:10px;padding:11px 2px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;transition:padding .15s ease}
+.home-shortcut:hover{padding-inline:7px;background:var(--surface-2)}
+.home-shortcut>span:nth-child(2){display:grid;gap:1px;flex:1;min-width:0}
+.home-shortcut b{font-size:12px;font-weight:800}
+.home-shortcut small{font-size:10.5px;color:var(--muted)}
+.home-shortcut>.i{color:var(--muted);transform:rotate(180deg)}
+.shortcut-icon{display:grid;place-items:center;flex:0 0 37px;width:37px;height:37px;border-radius:11px}
+.shortcut-icon.blue{background:var(--info-soft);color:var(--info-ink)}
+.shortcut-icon.violet{background:var(--brand-soft);color:var(--brand)}
+.shortcut-icon.amber{background:var(--warn-soft);color:var(--warn)}
+.shortcut-icon.green{background:var(--ok-soft);color:var(--ok)}
+.home-note{display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.home-note-icon{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:10px;background:var(--ok-soft);color:var(--ok)}
+.home-note b{font-size:11.5px;font-weight:800}
+.home-note p{margin:3px 0 0;color:var(--muted);font-size:10.5px;line-height:1.8}
+@media(max-width:1050px){.home-lower-grid{grid-template-columns:minmax(0,1fr)}.home-sidecards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.home-hero{align-items:flex-start;flex-direction:column;gap:18px;padding:21px 19px;min-height:0;border-radius:18px}.home-hero-actions{width:100%;flex-direction:row}.home-hero-actions .btn{flex:1}.home-hero-decoration{inset-inline-end:-22px;top:15px;transform:none;width:120px;height:120px}.home-hero-decoration .i{width:76px;height:76px}.home-hero h2{max-width:90%;font-size:20px}.home-hero p{max-width:90%;font-size:12px}.home-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.home-kpi{min-height:112px;padding:14px}.home-kpi .stat{font-size:25px}.home-kpi .kpi-icon{width:37px;height:37px;flex-basis:37px;border-radius:11px}.home-lower-grid{gap:12px;margin-top:13px}.home-recent{padding:15px}.home-sidecards{grid-template-columns:minmax(0,1fr)}.home-section-title{align-items:center}}
+@media(max-width:380px){.home-hero-actions{flex-direction:column}.home-kpi{padding:12px}.home-kpi .stat{font-size:22px}.home-kpi .kpi-icon{width:33px;height:33px;flex-basis:33px}.home-scope{font-size:10px}}
